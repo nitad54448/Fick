@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onsager Diffusion v10.0</title>
+    <title>Onsager Diffusion v10.1</title>
     
     <!-- Pinned versions with integrity hashes: a changed or tampered CDN file is refused. When changing a version, update its hash. Hammer must load before the zoom plugin. -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
@@ -350,6 +350,13 @@ body.resizing { cursor:col-resize; user-select:none; }
                         <input type="number" id="gridPoints" value="100" min="50" max="500" step="1" onchange="debouncedUpdate()">
                         <small style="color:var(--text-muted)">Allowed grid: 50–500 points. While running, click Stop above the plot to cancel.</small>
                     </div>
+                    <div class="input-group col-span-2">
+                        <label>Time integration</label>
+                        <select id="integrator" onchange="debouncedUpdate()">
+                            <option value="implicit" selected>Adaptive: explicit + implicit steps (fast)</option>
+                            <option value="explicit">Explicit only (reference, can be very slow)</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -444,7 +451,7 @@ body.resizing { cursor:col-resize; user-select:none; }
     <div class="help-container">
         <div class="help-header">
             <h1>Theory & Documentation</h1>
-            <p>Onsager Multi-Component Diffusion Solver • v10.0</p>
+            <p>Onsager Multi-Component Diffusion Solver • v10.1</p>
         </div>
 
         <div class="help-section">
@@ -527,7 +534,11 @@ body.resizing { cursor:col-resize; user-select:none; }
                 <p>For one dopant, the thermodynamic factor reduces to $1-2\Omega C(1-C)/(k_BT)$. A film on a pure MgO slab passes through every intermediate composition, so a Mg–dopant pair with $\Omega \ge 2k_BT$ (0.254 eV at 1473 K) always meets its spinodal and the run stops with a message naming the pair; phase separation requires a gradient-energy model. The vacancy correction and most of the parameter database remain phenomenological.</p>
                 <p>Stability is checked with a Cholesky factorization of the free-energy Hessian on the composition simplex. The cation eliminated from the reduced coordinates is the <em>most abundant</em> one at each face (fraction ≥ 1/(n+1)), so the $1/C_{ref}$ term stays small even inside the Mg-free film and no precision is lost. Positive definiteness does not depend on this choice.</p>
                 <p>Fluxes are stored on N+1 faces: the sealed boundaries at $x=0$ and $x=L$ (always zero) and the N−1 interior faces at $(k-\tfrac12)\Delta x$. Both end cells have half width.</p>
-                <p>The finite-volume solver uses upwind drift for every cation, including Mg. With Nernst–Planck coupling the flux is evaluated as pairwise cation exchange, $J_i=\sum_k \frac{D_i^*D_k^*}{\sum_m C_mD_m^*}(C_iF_k-C_kF_i)$, which is algebraically identical to the form in section 2.1, makes the total cation flux vanish exactly and keeps all concentrations within bounds. With Darken coupling a common lattice velocity enforces zero total cation flux. The time step follows current outgoing transport rates; failed trial steps are retried without clipping or renormalizing concentrations. There is no step-count cutoff: the explicit time step is set by the fastest cation on the grid, so a film that combines a fast cation (Li⁺, Fe²⁺) with vacancy-producing donors can need tens of millions of steps; the estimated remaining time is shown while the run proceeds. The main Run calculation button becomes Stop while the worker runs and immediately cancels it when clicked. Upwind transport adds numerical smoothing, so compare grid resolutions for sharp profiles. <a href="https://pages.nist.gov/fipy/en/latest/_downloads/fipy.pdf" target="_blank" rel="noopener">Reference: NIST FiPy manual, numerical schemes.</a></p>
+                <p>The finite-volume solver uses upwind drift for every cation, including Mg. With Nernst–Planck coupling the flux is evaluated as pairwise cation exchange, $J_i=\sum_k \frac{D_i^*D_k^*}{\sum_m C_mD_m^*}(C_iF_k-C_kF_i)$, which is algebraically identical to the form in section 2.1, makes the total cation flux vanish exactly and keeps all concentrations within bounds. With Darken coupling a common lattice velocity enforces zero total cation flux. Failed trial steps are retried smaller, without clipping or renormalizing concentrations, and there is no step-count cutoff; the estimated remaining time is shown while a long run proceeds.</p>
+                <p><strong>Time integration.</strong> Two kinds of step share the same flux function.
+                <em>Explicit</em> steps use the fluxes of the current state. They must stay below a stability limit set by the fastest cation on the grid (0.4 of the limit that keeps concentrations in bounds; at 0.8 films with several fast cations developed a node-to-node sawtooth of about 1% of the cation sites). A film that combines a fast cation (Li⁺, Fe²⁺) with vacancy-producing donors would need tens of millions of such steps.
+                <em>Implicit</em> (backward-Euler) steps use the fluxes of the <em>new</em> state, $C^{n+1}=C^n-\Delta t\,\nabla\!\cdot J(C^{n+1})$, which has no stability limit. The nonlinear system for all dopants at all nodes is solved by Newton's method with a block-tridiagonal Jacobian obtained by finite differences of the face flux, a residual-decreasing line search, and a final conservative update, so inventories and the Mg balance remain exact to round-off. The step size is then set by accuracy alone: the local error (from the change in $dC/dt$ between steps, or from comparing one step with two half steps after explicit steps) is held near 3×10⁻⁵ of the cation sites per step.
+                The default <em>adaptive</em> mode uses explicit steps while they are cheap and switches to implicit steps when the accuracy-controlled step exceeds 20 explicit steps. In tests against the explicit scheme the profiles agree to about 0.1% of the cation sites (0.35% in the worst frame tested), while run times drop from minutes or hours to seconds. <em>Explicit only</em> (panel 1) is kept as a reference. Backward Euler is first-order in time and slightly damps fast transients; Darken coupling with several fast cations and donors remains the slowest case because its flux is only piecewise smooth. The main Run calculation button becomes Stop while the worker runs and immediately cancels it when clicked. Upwind transport adds numerical smoothing, so compare grid resolutions for sharp profiles. <a href="https://pages.nist.gov/fipy/en/latest/_downloads/fipy.pdf" target="_blank" rel="noopener">Reference: NIST FiPy manual, numerical schemes.</a></p>
                 <p><a href="https://ocw.mit.edu/courses/3-205-thermodynamics-and-kinetics-of-materials-fall-2006/4aa3ce8d667e1dbc481198aee896dfd9_lecture10_review.pdf" target="_blank" rel="noopener">Reference: MIT lecture on spinodal decomposition and gradient energy</a>.</p>
             </div>
         </div>
@@ -717,21 +728,18 @@ body.resizing { cursor:col-resize; user-select:none; }
                 }
                 return {
                     ...el,
-                    D_star_map: new Float64Array(N),
                     // Flux[k] lives on face k: k=0 is the sealed left boundary (x=0),
                     // k=1..N-1 are interior faces at x=(k-0.5)dx, k=N is the sealed right boundary (x=L).
                     C, C_new: new Float64Array(N), Flux: new Float64Array(N + 1),
                     history: [], fluxHistory: []
                 };
             });
-            const matrixMap = new Float64Array(N); // Mg tracer diffusivity per node (includes V_factor)
 
             if (Time_s === 0) {
                 const matrix = Float64Array.from({length:N},(_,i)=>Math.max(0,1-species.reduce((sum,s)=>sum+s.C[i],0)));
                 for (const s of species) {
                     s.Flux.fill(NaN); // Initial-state preview; flux was not evaluated.
                     s.history=[Float64Array.from(s.C)]; s.fluxHistory=[];
-                    delete s.D_star_map;
                 }
                 self.postMessage({type:'complete',species,matrix,matrixHistory:[matrix],historyTimes:[0],dx,interfaceX:Source_m,initialOnly:true});
                 return;
@@ -760,7 +768,7 @@ body.resizing { cursor:col-resize; user-select:none; }
             };
 
             // Reuse face buffers to avoid allocating arrays at every face and step.
-            const count = species.length;
+            const count = species.length, n1 = count + 1;
             const omega = [matrixOmegaVec, ...species.map(s => s.omegaVector)];
             if (omega.some((row, a) => row.length !== count + 1 || row.some((v, b) =>
                 !Number.isFinite(v) || Math.abs(v - omega[b]?.[a]) > 1e-12 || (a === b && v !== 0))))
@@ -770,87 +778,146 @@ body.resizing { cursor:col-resize; user-select:none; }
                 frac: new Float64Array(count + 1), idx: new Int32Array(count), enthalpyGrad: 0,
                 names: ['Mg', ...species.map(s => s.name)]
             };
-            const forward = new Float64Array(count+1), backward = new Float64Array(count+1);
+            const forward = new Float64Array(n1), backward = new Float64Array(n1);
             const local = new Float64Array(count), grads = new Float64Array(count);
-            const left = new Float64Array(count+1), right = new Float64Array(count+1);
-            const faceD = new Float64Array(count+1), drift = new Float64Array(count+1);
-            const faceFlux = new Float64Array(count+1), breaks = new Float64Array(count+1);
-            const outgoing = Array.from({length:count+1},()=>new Float64Array(N));
+            const left = new Float64Array(n1), right = new Float64Array(n1);
+            const faceD = new Float64Array(n1), drift = new Float64Array(n1);
+            const faceFlux = new Float64Array(n1), breaks = new Float64Array(n1);
+            const outgoing = Array.from({length:n1},()=>new Float64Array(N));
+            const nodeD = new Float64Array(N * n1); // tracer diffusivities per node, Mg first
+            const cl = new Float64Array(count), cr = new Float64Array(count);
+            const Dl = new Float64Array(n1), Dr = new Float64Array(n1);
+            const widthOf = i => (i === 0 || i === N-1) ? dx/2 : dx;
             let transportDt = Infinity;
+            // Fraction of the positivity limit used by explicit steps. Staying below the positivity limit keeps
+            // concentrations in bounds but is not enough for stability: each rate also depends on the partner
+            // cations, which roughly doubles the stiffness. At 0.8 a film with several fast cations showed a
+            // bounded node-to-node sawtooth (about 1% of the cation sites); 0.4 removes it.
+            const EXPLICIT_SAFETY = 0.4;
 
-            function calculateFlux() {
+            const K_S = Math.exp(-H_SCHOTTKY / kBT);
+            const V_bgTotal = cationVacancies(V_BG, K_S);
+            const V_ref = V_bgTotal / (1 + V_bgTotal); // undoped slab, per cation site -> V_factor = 1
+
+            // Tracer diffusivities (Mg first) for the dopant fractions c[off .. off+count-1].
+            function diffusivitiesAt(c, off, out, outOff) {
+                let sumC = 0;
+                let excess_signed = 0; // net donor charge, in cation-vacancy equivalents
+                let dopantVolume = 0;  // volume per cation relative to MgO, dopant part
+                for (let a = 0; a < count; a++) {
+                    const v = c[off+a], s = species[a];
+                    sumC += v;
+                    excess_signed += v * ((s.valence ?? 2) - 2) / 2;
+                    dopantVolume += v * (s.vRel ?? 1);
+                }
+                const C_mat = Math.max(0, 1 - sumC);
+                // A net acceptor excess is taken as hole-compensated: it does not remove the background vacancies.
+                const netDonor = Math.max(0, excess_signed);
+                const V_total = cationVacancies(V_BG + netDonor, K_S); // vacancies per cation
+                // Phenomenological binding of vacancies to donor cations reduces the free fraction.
+                const V_free = V_total * (1 - F_ASSOC * Math.tanh(netDonor / V_SAT));
+                // Cation sites = cations + vacancies, so the free-vacancy SITE fraction is V_free/(1+V_total).
+                const V_factor = V_free / (1 + V_total) / V_ref;
+                // The depth axis counts cations (MgO-equivalent depth). With a local cation density n(c),
+                // d(xi) = (n/n_MgO) dx, so every diffusivity is multiplied by (n/n_MgO)^2 in this coordinate.
+                const densityScale = 1 / (C_mat + dopantVolume);
+                const factor = V_factor * densityScale * densityScale;
+
+                // Host Mg diffuses by the same cation vacancies: apply the same factor.
+                let Q = C_mat * matrixQVec[0];
+                for (let j = 0; j < count; j++) Q += c[off+j] * matrixQVec[j+1];
+                out[outOff] = matrixD0 * Math.exp(-Q / kBT) * factor;
+                for (let a = 0; a < count; a++) {
+                    const s = species[a];
+                    Q = C_mat * s.qVector[0];
+                    for (let j = 0; j < count; j++) Q += c[off+j] * s.qVector[j+1];
+                    out[outOff+a+1] = s.d0 * Math.exp(-Q / kBT) * factor;
+                }
+            }
+
+            // Flux of every cation (Mg first) through the face between two nodes with dopant fractions
+            // lc / rc and node diffusivities lD / rD. Also leaves the upwind rates in forward[] / backward[]:
+            // flux = forward * left - backward * right. checkStability runs the single-phase test.
+            function faceFluxAt(lc, rc, lD, rD, out, checkStability) {
+                left[0] = 1; right[0] = 1;
+                for (let a = 0; a < count; a++) {
+                    left[a+1] = lc[a]; right[a+1] = rc[a];
+                    left[0] -= lc[a]; right[0] -= rc[a];
+                    local[a] = (lc[a] + rc[a]) / 2;
+                    grads[a] = (rc[a] - lc[a]) / dx;
+                }
+                // Mg uses the same vacancy-scaled, node-averaged diffusivity as the dopants.
+                for (let a = 0; a <= count; a++) faceD[a] = (lD[a] + rD[a]) / 2;
+                // Returns excess-potential gradients and grad(h); optionally checks single-phase stability.
+                regularSolutionForces(local, grads, omega, kBT, thermoScratch, checkStability);
+                const enthalpyGrad = thermoScratch.enthalpyGrad;
+                if (darken) {
+                    // Darken: upwind drift with one common lattice velocity enforces sum(J_i)=0.
+                    // The sum is piecewise linear in that velocity; solve exactly in the active interval.
+                    for (let a = 0; a <= count; a++) {
+                        drift[a] = -faceD[a] * (thermoScratch.excess[a] - enthalpyGrad) / kBT;
+                        breaks[a] = -drift[a];
+                    }
+                    breaks.sort();
+                    let velocity = NaN, low = -Infinity;
+                    for (let interval = 0; interval <= count+1; interval++) {
+                        const high = interval <= count ? breaks[interval] : Infinity;
+                        let slope = 0, intercept = 0;
+                        for (let a = 0; a <= count; a++) {
+                            const donor = -drift[a] <= low ? left[a] : right[a];
+                            slope += donor;
+                            intercept += faceD[a] * (left[a]-right[a]) / dx + drift[a] * donor;
+                        }
+                        if (slope > 1e-14) {
+                            const root = -intercept / slope;
+                            if (root >= low && root <= high) { velocity = root; break; }
+                        } else if (Math.abs(intercept) < 1e-30 && Number.isFinite(low)) {
+                            velocity = low; break;
+                        }
+                        low = high;
+                    }
+                    if (!Number.isFinite(velocity)) throw new Error('Unable to resolve the coupled lattice velocity.');
+                    for (let a = 0; a <= count; a++) {
+                        const v = drift[a] + velocity;
+                        forward[a] = faceD[a]/dx + Math.max(v,0);
+                        backward[a] = faceD[a]/dx + Math.max(-v,0);
+                    }
+                } else {
+                    // Nernst-Planck (fixed lattice sites), written as pairwise cation exchange:
+                    //   J_a = sum_b K_ab (c_a F_b - c_b F_a),  K_ab = D_a D_b / sum_k c_k D_k.
+                    // Each pair is antisymmetric, so sum(J_a)=0 exactly, and with upwinded
+                    // exchange drift every rate is nonnegative (concentrations stay in bounds).
+                    let mobility = 0;
+                    for (let a = 0; a <= count; a++) {
+                        mobility += faceD[a] * (left[a] + right[a]) / 2;
+                        forward[a] = 0; backward[a] = 0;
+                    }
+                    if (!(mobility > 0)) throw new Error('All diffusivities are zero; check D₀, Q and temperature.');
+                    for (let a = 0; a < count; a++) for (let b = a + 1; b <= count; b++) {
+                        const K = faceD[a] * faceD[b] / mobility;
+                        // Exchange drift: a moves right (b left) when the excess potential of b rises faster.
+                        const u = (thermoScratch.excess[b] - thermoScratch.excess[a]) / kBT;
+                        const up = K * (1/dx + Math.max(u,0)), down = K * (1/dx + Math.max(-u,0));
+                        forward[a] += up * right[b];   backward[a] += down * left[b];
+                        forward[b] += down * right[a]; backward[b] += up * left[a];
+                    }
+                }
+                for (let a = 0; a <= count; a++) out[a] = forward[a] * left[a] - backward[a] * right[a];
+            }
+
+            // Node diffusivities, face fluxes and the explicit (positivity) time-step limit of the current state.
+            function evaluateState() {
+                for (let i = 0; i < N; i++) {
+                    for (let a = 0; a < count; a++) cl[a] = species[a].C[i];
+                    diffusivitiesAt(cl, 0, nodeD, i * n1);
+                }
                 for (const rates of outgoing) rates.fill(0);
                 for (const s of species) { s.Flux[0] = 0; s.Flux[N] = 0; } // sealed boundaries
                 for (let i = 0; i < N - 1; i++) {
-                    for (let a = 0; a < count; a++) {
-                        const s = species[a];
-                        local[a] = (s.C[i] + s.C[i+1]) / 2;
-                        grads[a] = (s.C[i+1] - s.C[i]) / dx;
-                    }
-                    // Returns excess-potential gradients and grad(h); also checks single-phase stability.
-                    regularSolutionForces(local, grads, omega, kBT, thermoScratch);
-                    const enthalpyGrad = thermoScratch.enthalpyGrad;
-                    left[0] = 1; right[0] = 1;
-                    // Mg uses the same vacancy-scaled, node-averaged diffusivity as the dopants.
-                    faceD[0] = (matrixMap[i] + matrixMap[i+1]) / 2;
-                    for (let a = 0; a < count; a++) {
-                        left[a+1] = species[a].C[i]; right[a+1] = species[a].C[i+1];
-                        left[0] -= left[a+1]; right[0] -= right[a+1];
-                        faceD[a+1] = (species[a].D_star_map[i] + species[a].D_star_map[i+1]) / 2;
-                    }
-                    if (darken) {
-                        // Darken: upwind drift with one common lattice velocity enforces sum(J_i)=0.
-                        // The sum is piecewise linear in that velocity; solve exactly in the active interval.
-                        for (let a = 0; a <= count; a++) {
-                            drift[a] = -faceD[a] * (thermoScratch.excess[a] - enthalpyGrad) / kBT;
-                            breaks[a] = -drift[a];
-                        }
-                        breaks.sort();
-                        let velocity = NaN, low = -Infinity;
-                        for (let interval = 0; interval <= count+1; interval++) {
-                            const high = interval <= count ? breaks[interval] : Infinity;
-                            let slope = 0, intercept = 0;
-                            for (let a = 0; a <= count; a++) {
-                                const donor = -drift[a] <= low ? left[a] : right[a];
-                                slope += donor;
-                                intercept += faceD[a] * (left[a]-right[a]) / dx + drift[a] * donor;
-                            }
-                            if (slope > 1e-14) {
-                                const root = -intercept / slope;
-                                if (root >= low && root <= high) { velocity = root; break; }
-                            } else if (Math.abs(intercept) < 1e-30 && Number.isFinite(low)) {
-                                velocity = low; break;
-                            }
-                            low = high;
-                        }
-                        if (!Number.isFinite(velocity)) throw new Error('Unable to resolve the coupled lattice velocity.');
-                        for (let a = 0; a <= count; a++) {
-                            const v = drift[a] + velocity;
-                            forward[a] = faceD[a]/dx + Math.max(v,0);
-                            backward[a] = faceD[a]/dx + Math.max(-v,0);
-                        }
-                    } else {
-                        // Nernst-Planck (fixed lattice sites), written as pairwise cation exchange:
-                        //   J_a = sum_b K_ab (c_a F_b - c_b F_a),  K_ab = D_a D_b / sum_k c_k D_k.
-                        // Each pair is antisymmetric, so sum(J_a)=0 exactly, and with upwinded
-                        // exchange drift every rate is nonnegative (concentrations stay in bounds).
-                        let mobility = 0;
-                        for (let a = 0; a <= count; a++) {
-                            mobility += faceD[a] * (left[a] + right[a]) / 2;
-                            forward[a] = 0; backward[a] = 0;
-                        }
-                        if (!(mobility > 0)) throw new Error('All diffusivities are zero; check D₀, Q and temperature.');
-                        for (let a = 0; a < count; a++) for (let b = a + 1; b <= count; b++) {
-                            const K = faceD[a] * faceD[b] / mobility;
-                            // Exchange drift: a moves right (b left) when the excess potential of b rises faster.
-                            const u = (thermoScratch.excess[b] - thermoScratch.excess[a]) / kBT;
-                            const up = K * (1/dx + Math.max(u,0)), down = K * (1/dx + Math.max(-u,0));
-                            forward[a] += up * right[b];   backward[a] += down * left[b];
-                            forward[b] += down * right[a]; backward[b] += up * left[a];
-                        }
-                    }
+                    for (let a = 0; a < count; a++) { cl[a] = species[a].C[i]; cr[a] = species[a].C[i+1]; }
+                    for (let a = 0; a <= count; a++) { Dl[a] = nodeD[i*n1+a]; Dr[a] = nodeD[(i+1)*n1+a]; }
+                    faceFluxAt(cl, cr, Dl, Dr, faceFlux, true);
                     for (let a = 0; a <= count; a++) {
-                        faceFlux[a] = forward[a] * left[a] - backward[a] * right[a];
                         outgoing[a][i] += forward[a];
                         outgoing[a][i+1] += backward[a];
                         if (!Number.isFinite(faceFlux[a])) throw new Error('Non-finite transport coefficients.');
@@ -859,68 +926,309 @@ body.resizing { cursor:col-resize; user-select:none; }
                 }
                 transportDt = Infinity;
                 for (let a = 0; a <= count; a++) for (let i = 0; i < N; i++) {
-                    const width = (i === 0 || i === N-1) ? dx/2 : dx;
-                    if (outgoing[a][i] > 0) transportDt = Math.min(transportDt, 0.8 * width / outgoing[a][i]);
+                    if (outgoing[a][i] > 0) transportDt = Math.min(transportDt, EXPLICIT_SAFETY * widthOf(i) / outgoing[a][i]);
                 }
             }
 
-            // --- 3. LOOP ---
-            while (current_time < Time_s) {
-                updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT);
+            // Bounds of a candidate state held in the C_new arrays (no clipping, no renormalizing).
+            function candidateValid() {
+                for (let i = 0; i < N; i++) {
+                    let sum = 0;
+                    for (const s of species) {
+                        const v = s.C_new[i];
+                        if (!Number.isFinite(v) || v < -1e-12 || v > 1+1e-12) return false;
+                        sum += v;
+                    }
+                    if (sum > 1+1e-12) return false;
+                }
+                return true;
+            }
 
-                calculateFlux();
-                dt=Math.min(transportDt, Time_s-current_time, frameTime(nextFrame)-current_time);
+            // --- IMPLICIT STEP: backward Euler, solved by Newton's method ---
+            // Unknowns: the dopant fractions at every node (Mg = 1 - sum). The residual uses the same
+            // face-flux function as the explicit scheme, evaluated at the NEW state, so there is no
+            // stability limit on the step. The Jacobian is block tridiagonal (one count x count block
+            // per node pair) and is built by finite differences of the face flux.
+            const nU = N * count, nn = count * count;
+            const U = new Float64Array(nU), U0 = new Float64Array(nU), resid = new Float64Array(nU);
+            const jacA = new Float64Array(N * nn), jacB = new Float64Array(N * nn), jacC = new Float64Array(N * nn);
+            const elimC = new Float64Array(N * nn), elimY = new Float64Array(nU), deltaU = new Float64Array(nU);
+            const blockM = new Float64Array(nn), blockX = new Float64Array(count * n1);
+            const flux0 = new Float64Array(n1), flux1 = new Float64Array(n1), Dp = new Float64Array(n1);
+            const iterD = new Float64Array(N * n1);
+            const Uprev = new Float64Array(nU), fullStep = new Float64Array(nU);
+            const prevRate = new Float64Array(nU); // dC/dt of the last accepted implicit step, for the error estimate
+            let rateIsSmooth = false;             // true when the last accepted step was implicit
+            const FD_STEP = 1e-7, NEWTON_MAX = 14, NEWTON_STALL_RESIDUAL = 1e-8;
+
+            // Solves M X = X in place for nRhs right-hand sides (Gaussian elimination, partial pivoting).
+            function solveSmall(M, n, X, nRhs) {
+                for (let col = 0; col < n; col++) {
+                    let piv = col, best = Math.abs(M[col*n+col]);
+                    for (let r = col+1; r < n; r++) { const v = Math.abs(M[r*n+col]); if (v > best) { best = v; piv = r; } }
+                    if (!(best > 0)) return false;
+                    if (piv !== col) {
+                        for (let k = 0; k < n; k++) { const t = M[col*n+k]; M[col*n+k] = M[piv*n+k]; M[piv*n+k] = t; }
+                        for (let k = 0; k < nRhs; k++) { const t = X[col*nRhs+k]; X[col*nRhs+k] = X[piv*nRhs+k]; X[piv*nRhs+k] = t; }
+                    }
+                    const inv = 1 / M[col*n+col];
+                    for (let r = col+1; r < n; r++) {
+                        const f = M[r*n+col] * inv;
+                        if (f === 0) continue;
+                        for (let k = col; k < n; k++) M[r*n+k] -= f * M[col*n+k];
+                        for (let k = 0; k < nRhs; k++) X[r*nRhs+k] -= f * X[col*nRhs+k];
+                    }
+                }
+                for (let r = n-1; r >= 0; r--) {
+                    const inv = 1 / M[r*n+r];
+                    for (let k = 0; k < nRhs; k++) {
+                        let v = X[r*nRhs+k];
+                        for (let c = r+1; c < n; c++) v -= M[r*n+c] * X[c*nRhs+k];
+                        X[r*nRhs+k] = v * inv;
+                    }
+                }
+                return true;
+            }
+
+            // Fills resid = U - U0 + dt*div(F(U)) and, if wanted, the Jacobian blocks. Returns max|resid|.
+            function assemble(dt, withJacobian) {
+                for (let i = 0; i < N; i++) diffusivitiesAt(U, i*count, iterD, i*n1);
+                for (let k = 0; k < nU; k++) resid[k] = U[k] - U0[k];
+                if (withJacobian) {
+                    jacA.fill(0); jacB.fill(0); jacC.fill(0);
+                    for (let i = 0; i < N; i++) for (let a = 0; a < count; a++) jacB[i*nn + a*count + a] = 1;
+                }
+                for (let r = 1; r < N; r++) {            // face between nodes l = r-1 and r
+                    const l = r - 1, sl = dt / widthOf(l), sr = dt / widthOf(r);
+                    let mgL = 1, mgR = 1;
+                    for (let a = 0; a < count; a++) { cl[a] = U[l*count+a]; cr[a] = U[r*count+a]; mgL -= cl[a]; mgR -= cr[a]; }
+                    for (let a = 0; a <= count; a++) { Dl[a] = iterD[l*n1+a]; Dr[a] = iterD[r*n1+a]; }
+                    faceFluxAt(cl, cr, Dl, Dr, flux0, false);
+                    for (let a = 0; a < count; a++) { resid[l*count+a] += sl * flux0[a+1]; resid[r*count+a] -= sr * flux0[a+1]; }
+                    if (!withJacobian) continue;
+                    for (let j = 0; j < count; j++) {
+                        // Perturb towards the interior of the composition simplex.
+                        let h = (mgL < 2*FD_STEP && cl[j] > 2*FD_STEP) ? -FD_STEP : FD_STEP;
+                        let keep = cl[j]; cl[j] = keep + h;
+                        diffusivitiesAt(cl, 0, Dp, 0);
+                        faceFluxAt(cl, cr, Dp, Dr, flux1, false);
+                        cl[j] = keep;
+                        for (let a = 0; a < count; a++) {
+                            const d = (flux1[a+1] - flux0[a+1]) / h;
+                            jacB[l*nn + a*count + j] += sl * d;
+                            jacA[r*nn + a*count + j] -= sr * d;
+                        }
+                        h = (mgR < 2*FD_STEP && cr[j] > 2*FD_STEP) ? -FD_STEP : FD_STEP;
+                        keep = cr[j]; cr[j] = keep + h;
+                        diffusivitiesAt(cr, 0, Dp, 0);
+                        faceFluxAt(cl, cr, Dl, Dp, flux1, false);
+                        cr[j] = keep;
+                        for (let a = 0; a < count; a++) {
+                            const d = (flux1[a+1] - flux0[a+1]) / h;
+                            jacC[l*nn + a*count + j] += sl * d;
+                            jacB[r*nn + a*count + j] -= sr * d;
+                        }
+                    }
+                }
+                let worst = 0;
+                for (let k = 0; k < nU; k++) { const v = Math.abs(resid[k]); if (!(v <= worst)) worst = v; }
+                return worst;
+            }
+
+            // Block Thomas algorithm: jacA x[i-1] + jacB x[i] + jacC x[i+1] = -resid. Result in deltaU.
+            function solveNewtonSystem() {
+                for (let i = 0; i < N; i++) {
+                    for (let a = 0; a < count; a++) {
+                        let rhs = -resid[i*count+a];
+                        for (let b = 0; b < count; b++) {
+                            let m = jacB[i*nn + a*count + b];
+                            if (i > 0) {
+                                for (let k = 0; k < count; k++) m -= jacA[i*nn + a*count + k] * elimC[(i-1)*nn + k*count + b];
+                                rhs -= jacA[i*nn + a*count + b] * elimY[(i-1)*count + b];
+                            }
+                            blockM[a*count+b] = m;
+                            blockX[a*n1+b] = jacC[i*nn + a*count + b];
+                        }
+                        blockX[a*n1+count] = rhs;
+                    }
+                    if (!solveSmall(blockM, count, blockX, n1)) return false;
+                    for (let a = 0; a < count; a++) {
+                        for (let b = 0; b < count; b++) elimC[i*nn + a*count + b] = blockX[a*n1+b];
+                        elimY[i*count+a] = blockX[a*n1+count];
+                    }
+                }
+                for (let i = N-1; i >= 0; i--) for (let a = 0; a < count; a++) {
+                    let v = elimY[i*count+a];
+                    if (i < N-1) for (let b = 0; b < count; b++) v -= elimC[i*nn + a*count + b] * deltaU[(i+1)*count+b];
+                    deltaU[i*count+a] = v;
+                }
+                return true;
+            }
+
+            // One backward-Euler step of size dt. It starts from the current state (C arrays), or from the
+            // candidate in the C_new arrays when fromCandidate is set, and leaves the new state in C_new.
+            // Returns false when Newton's method does not converge: the step must then be retried smaller.
+            function newtonStep(dt, fromCandidate) {
+                for (let i = 0; i < N; i++) for (let a = 0; a < count; a++)
+                    U0[i*count+a] = fromCandidate ? species[a].C_new[i] : species[a].C[i];
+                U.set(U0);
+                let residual = assemble(dt, true), converged = false, polish = false, stalled = false;
+                for (let iter = 0; iter < NEWTON_MAX && !stalled; iter++) {
+                    if (!Number.isFinite(residual) || !solveNewtonSystem()) return false;
+                    Uprev.set(U);
+                    // Damped update: halve the step until the residual decreases. Iterates are kept inside
+                    // the composition simplex; this only guides the iteration, the accepted state is the
+                    // unmodified conservative update below.
+                    let lambda = 1, change = 0, trial = NaN;
+                    for (let search = 0; ; search++) {
+                        change = 0;
+                        for (let i = 0; i < N; i++) {
+                            let sum = 0;
+                            for (let a = 0; a < count; a++) {
+                                const k = i*count + a;
+                                U[k] = Math.max(0, Uprev[k] + lambda * deltaU[k]);
+                                sum += U[k];
+                            }
+                            for (let a = 0; a < count; a++) {
+                                const k = i*count + a;
+                                if (sum > 1) U[k] /= sum;
+                                const v = Math.abs(U[k] - Uprev[k]);
+                                if (!(v <= change)) change = v;
+                            }
+                        }
+                        if (!Number.isFinite(change)) return false;
+                        trial = assemble(dt, false);
+                        if (trial < residual || change < 1e-11) break;   // round-off level updates always pass
+                        if (search === 7) { U.set(Uprev); stalled = true; break; }   // no further decrease possible
+                        lambda *= 0.5;
+                    }
+                    if (stalled) break;
+                    // Several iterations without quadratic convergence, but already far below the target: stop.
+                    if (iter >= 5 && trial <= NEWTON_STALL_RESIDUAL) break;
+                    // Once the update is tiny, one more (quadratically convergent) iteration reaches round-off.
+                    if (polish) { converged = change < 1e-9; break; }
+                    if (change < 1e-10) polish = true;
+                    residual = assemble(dt, true);
+                }
+                // The upwind switches make the flux only piecewise smooth, so Newton can stall at a kink with a
+                // residual far below the accuracy target. Such an iterate is accepted: the update below is
+                // conservative for any iterate, and its bounds are checked.
+                if (!(assemble(dt, false) <= (converged ? Infinity : NEWTON_STALL_RESIDUAL))) return false;
+                // Conservative update with the fluxes of the final iterate: exact inventories and an exact
+                // Mg balance; it differs from the Newton iterate only by the tiny residual.
+                for (let i = 0; i < N; i++) for (let a = 0; a < count; a++) species[a].C_new[i] = U[i*count+a] - resid[i*count+a];
+                return candidateValid();
+            }
+
+            // Accuracy-checked implicit step. Returns the local error estimate (NaN if the step failed).
+            //  - After an implicit step, dC/dt of that step predicts this one: the deviation is the
+            //    backward-Euler local error ~ dt^2 C''/2.
+            //  - After explicit steps that rate is not usable (explicit steps at their stability limit leave
+            //    small alternating components), so one full step is compared with two half steps.
+            function implicitStep(dt) {
+                // A Newton iterate can make the flux function fail; that only means the step is too large.
+                try {
+                    let err = 0;
+                    if (rateIsSmooth) {
+                        if (!newtonStep(dt, false)) return NaN;
+                        for (let i = 0; i < N; i++) for (let a = 0; a < count; a++) {
+                            const e = 0.5 * Math.abs(species[a].C_new[i] - species[a].C[i] - dt * prevRate[i*count+a]);
+                            if (!(e <= err)) err = e;
+                        }
+                    } else {
+                        if (!newtonStep(dt, false)) return NaN;
+                        for (let i = 0; i < N; i++) for (let a = 0; a < count; a++) fullStep[i*count+a] = species[a].C_new[i];
+                        if (!newtonStep(dt/2, false) || !newtonStep(dt/2, true)) return NaN;
+                        for (let i = 0; i < N; i++) for (let a = 0; a < count; a++) {
+                            const e = Math.abs(species[a].C_new[i] - fullStep[i*count+a]);
+                            if (!(e <= err)) err = e;
+                        }
+                    }
+                    return err;
+                } catch (e) { return NaN; }
+            }
+
+            // --- 3. LOOP ---
+            // Explicit steps are used while they are cheap enough; once the accuracy-controlled step is much
+            // larger than the explicit stability limit, backward-Euler steps take over.
+            const useImplicit = inputs.integrator !== 'explicit';
+            const ERR_TOL = 3e-5;          // local error per implicit step (cation-site fraction)
+            const IMPLICIT_RATIO = 20;     // an implicit step costs about this many explicit steps
+            let dtAccuracy = 0, explicitHold = 0, implicitSteps = 0;
+            while (current_time < Time_s) {
+                evaluateState();
+                const dtCap = Math.min(Time_s-current_time, frameTime(nextFrame)-current_time);
+                dt = Math.min(transportDt, dtCap);
                 if (!Number.isFinite(dt) || dt <= 0) throw new Error('Transport rates exceed the numerical range. Check diffusion parameters and geometry.');
                 if(current_time+dt===current_time) throw new Error('Time step is below numerical precision.');
                 if(step===0 && inputs.mode==='history') saveFrame();
+                if (dtAccuracy === 0) dtAccuracy = dt;
 
-                for (let attempt=0; attempt<20; attempt++) {
-                    // Finite volumes: half-width cells at both sealed ends conserve the trapezoidal integral.
-                    for (let i = 0; i < N; i++) {
-                        const width = (i === 0 || i === N-1) ? dx/2 : dx;
-                        for (const s of species) s.C_new[i] = s.C[i] - dt * (s.Flux[i+1] - s.Flux[i]) / width;
-                    }
-                    let valid = true;
-                    for (let i=0;i<N;i++) {
-                        let sum=0;
-                        for (const s of species) {
-                            const v=s.C_new[i];
-                            if (!Number.isFinite(v) || v < -1e-12 || v > 1+1e-12) valid=false;
-                            sum+=v;
+                let implicitDone = false;
+                if (useImplicit && explicitHold === 0 && step > 0 && Math.min(dtAccuracy, dtCap) > IMPLICIT_RATIO * transportDt) {
+                    const capped = dtCap < dtAccuracy;
+                    let dtTry = Math.min(dtAccuracy, dtCap);
+                    for (let attempt = 0; attempt < 12 && dtTry > IMPLICIT_RATIO * transportDt; attempt++) {
+                        const err = implicitStep(dtTry);
+                        if (err <= 2 * ERR_TOL) {
+                            const grow = err > 0 ? 0.9 * Math.sqrt(ERR_TOL / err) : 2;
+                            const next = dtTry * Math.min(2, Math.max(0.5, grow));
+                            dtAccuracy = (capped && attempt === 0 && grow >= 1) ? Math.max(dtAccuracy, next) : next;
+                            dt = dtTry; implicitDone = true; implicitSteps++;
+                            break;
                         }
-                        if (sum>1+1e-12) valid=false;
+                        rejectedSteps++;
+                        dtTry *= Number.isFinite(err) ? Math.max(0.2, 0.9 * Math.sqrt(ERR_TOL / err)) : 0.25;
                     }
-                    if (valid) break;
-                    rejectedSteps++;
-                    dt *= 0.5;
-                    if (attempt === 19 || current_time+dt===current_time)
-                        throw new Error('Concentration bounds could not be preserved after time-step reduction. Check the selected species, concentrations and interactions.');
+                    // Accuracy asks for steps near the explicit limit: stay explicit for a while.
+                    if (!implicitDone) { explicitHold = 200; dtAccuracy = dtTry; dt = Math.min(transportDt, dtCap); }
                 }
+
+                if (!implicitDone) {
+                    for (let attempt=0; attempt<20; attempt++) {
+                        // Finite volumes: half-width cells at both sealed ends conserve the trapezoidal integral.
+                        for (let i = 0; i < N; i++) {
+                            const width = widthOf(i);
+                            for (const s of species) s.C_new[i] = s.C[i] - dt * (s.Flux[i+1] - s.Flux[i]) / width;
+                        }
+                        if (candidateValid()) break;
+                        rejectedSteps++;
+                        dt *= 0.5;
+                        if (attempt === 19 || current_time+dt===current_time)
+                            throw new Error('Concentration bounds could not be preserved after time-step reduction. Check the selected species, concentrations and interactions.');
+                    }
+                    // Without evidence against it, let the accuracy-controlled step grow; the first
+                    // implicit attempt is then tested by its own error estimate.
+                    if (explicitHold > 0) explicitHold--;
+                    else dtAccuracy = Math.max(dtAccuracy, dt) * 2;
+                }
+                if (implicitDone) for (let a = 0; a < count; a++) {
+                    const s = species[a];
+                    for (let i = 0; i < N; i++) prevRate[i*count+a] = (s.C_new[i] - s.C[i]) / dt;
+                }
+                rateIsSmooth = implicitDone;
                 species.forEach(s=>{const old=s.C;s.C=s.C_new;s.C_new=old;});
                 current_time += dt;
                 if (current_time >= frameTime(nextFrame)) {
                     nextFrame++;
-                    if(inputs.mode==='history') {
-                        updateDiffusivities(species,matrixMap,matrixD0,matrixQVec,N,kBT); calculateFlux(); saveFrame();
-                    }
+                    if(inputs.mode==='history') { evaluateState(); saveFrame(); }
                 }
                 step++;
 
-                if (step % 100 === 0 && performance.now() - lastReport >= 250) {
+                if ((implicitDone || step % 100 === 0) && performance.now() - lastReport >= 250) {
                     lastReport = performance.now();
                     self.postMessage({ type: 'progress', percent: Math.min(99, Math.floor((current_time / Time_s) * 100)), fraction: current_time / Time_s, steps: step });
                 }
             }
 
-            updateDiffusivities(species,matrixMap,matrixD0,matrixQVec,N,kBT); calculateFlux();
-            species.forEach(s => delete s.D_star_map);
+            evaluateState();
             const finalMatrix = new Float64Array(N);
             for(let i=0; i<N; i++) {
                 let sum = 0; species.forEach(s => sum += s.C[i]);
                 finalMatrix[i] = Math.max(0, 1 - sum);
             }
 
-            self.postMessage({ type: 'complete', species, matrix: finalMatrix, matrixHistory, historyTimes, dx, interfaceX: Source_m, solverStats: {steps: step, rejectedSteps, scheme: 'Conservative upwind drift with adaptive positivity time step; ' + (darken ? 'Darken (common lattice velocity)' : 'Nernst-Planck (fixed lattice sites)') + ' flux coupling'} });
+            self.postMessage({ type: 'complete', species, matrix: finalMatrix, matrixHistory, historyTimes, dx, interfaceX: Source_m, solverStats: {steps: step, implicitSteps, rejectedSteps, scheme: 'Conservative upwind finite volumes; ' + (darken ? 'Darken (common lattice velocity)' : 'Nernst-Planck (fixed lattice sites)') + ' flux coupling; ' + (useImplicit ? 'adaptive explicit / backward-Euler (Newton) time stepping, local error tolerance ' + ERR_TOL : 'explicit time stepping with positivity limit')} });
 
         } catch (err) { self.postMessage({ type: 'error', message: err.message }); }
     };
@@ -929,7 +1237,7 @@ body.resizing { cursor:col-resize; user-select:none; }
 // c_i grad(mu_i)/kBT = grad(c_i) + c_i [sum_j Omega_ij grad(c_j) - grad(h)]/kBT.
 // Writes scratch.excess (sum_j Omega_ij grad c_j for every cation) and scratch.enthalpyGrad
 // (grad h); no log or division by c_i is needed at zero concentration.
-function regularSolutionForces(c, grad, omega, kBT, scratch) {
+function regularSolutionForces(c, grad, omega, kBT, scratch, checkStability = true) {
     const n = c.length, excess = scratch.excess, chol = scratch.chol, frac = scratch.frac, idx = scratch.idx;
     let matrixC = 1, matrixGrad = 0;
     for (let a = 0; a < n; a++) { matrixC -= c[a]; matrixGrad -= grad[a]; }
@@ -942,6 +1250,7 @@ function regularSolutionForces(c, grad, omega, kBT, scratch) {
     let enthalpyGrad = matrixC * excess[0];
     for (let a = 0; a < n; a++) enthalpyGrad += c[a] * excess[a+1];
     scratch.enthalpyGrad = enthalpyGrad;
+    if (!checkStability) return;
 
     // Single-phase stability: Hessian of g on the composition simplex, scaled by sqrt(c_p c_q)/kBT.
     // The dependent (eliminated) cation is the MOST ABUNDANT one, whose fraction is >= 1/(n+1), so the
@@ -979,50 +1288,6 @@ function regularSolutionForces(c, grad, omega, kBT, scratch) {
 function cationVacancies(d, K_S) {
     const root = Math.sqrt(d * d + 4 * K_S);
     return d >= 0 ? (d + root) / 2 : 2 * K_S / (root - d);
-}
-
-function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
-    const K_S = Math.exp(-H_SCHOTTKY / kBT);
-    const V_bgTotal = cationVacancies(V_BG, K_S);
-    const V_ref = V_bgTotal / (1 + V_bgTotal); // undoped slab, per cation site -> V_factor = 1
-
-    for (let x = 0; x < N; x++) {
-        let sumC = 0;
-        let excess_signed = 0; // net donor charge, in cation-vacancy equivalents
-        let dopantVolume = 0;  // volume per cation relative to MgO, dopant part
-
-        species.forEach(s => {
-            sumC += s.C[x];
-            const Z = s.valence ?? 2;
-            excess_signed += s.C[x] * (Z - 2) / 2;
-            dopantVolume += s.C[x] * (s.vRel ?? 1);
-        });
-
-        const C_mat = Math.max(0, 1 - sumC);
-        // A net acceptor excess is taken as hole-compensated: it does not remove the background vacancies.
-        const netDonor = Math.max(0, excess_signed);
-        const V_total = cationVacancies(V_BG + netDonor, K_S); // vacancies per cation
-        // Phenomenological binding of vacancies to donor cations reduces the free fraction.
-        const V_free = V_total * (1 - F_ASSOC * Math.tanh(netDonor / V_SAT));
-        // Cation sites = cations + vacancies, so the free-vacancy SITE fraction is V_free/(1+V_total).
-        const V_factor = V_free / (1 + V_total) / V_ref;
-
-        // The depth axis counts cations (MgO-equivalent depth). With a local cation density n(c),
-        // d(xi) = (n/n_MgO) dx, so every diffusivity is multiplied by (n/n_MgO)^2 in this coordinate.
-        const densityScale = 1 / (C_mat + dopantVolume);
-        const factor = V_factor * densityScale * densityScale;
-
-        // Host Mg diffuses by the same cation vacancies: apply the same factor.
-        let Q_mat = C_mat * matrixQVec[0];
-        for (let j = 0; j < species.length; j++) Q_mat += species[j].C[x] * matrixQVec[j+1];
-        matrixMap[x] = matrixD0 * Math.exp(-Q_mat / kBT) * factor;
-
-        species.forEach(s => {
-            let Q_eff = C_mat * s.qVector[0];
-            for (let j = 0; j < species.length; j++) Q_eff += species[j].C[x] * s.qVector[j+1];
-            s.D_star_map[x] = s.d0 * Math.exp(-Q_eff / kBT) * factor;
-        });
-    }
 }
 </script>
 
@@ -1230,6 +1495,7 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
     const fail = message => { showNotice(message); return null; };
     const temp=read('temp'), timeHours=read('time'), totalLength=read('totalLength'), sourceLength=read('sourceLength'), N=read('gridPoints'), targetD0=read('targetD0');
     const closure=document.getElementById('closure').value==='darken'?'darken':'np';
+    const integrator=document.getElementById('integrator').value==='explicit'?'explicit':'implicit';
     if (!Number.isFinite(temp) || temp<600 || temp>2800) return fail('Temperature must be between 600 and 2800 K.');
     if (!Number.isFinite(timeHours) || timeHours<0 || !Number.isFinite(timeHours*3600)) return fail('Enter a finite, nonnegative anneal time. Use 0 to inspect the deposited film before diffusion.');
     if (!Number.isFinite(totalLength) || totalLength<=0) return fail('Total length must be finite and positive.');
@@ -1264,7 +1530,7 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
     const filmEq=sourceLength*filmScale, totalEq=filmEq+(totalLength-sourceLength);
     const interfaceNode=Math.round(filmEq/totalEq*(N-1));
     if(interfaceNode<1 || interfaceNode>=N-1) return fail('Increase grid resolution or adjust the source length to resolve both regions.');
-    return {temp,timeHours,totalLength:totalEq,sourceLength:filmEq,filmThickness:sourceLength,totalThickness:totalLength,filmScale,filmCationDensity,N,targetD0,closure,mgFilm,elements,matrixQVector:buildQVector('Mg'),matrixOmegaVector:buildOmegaVector('Mg'),qSnapshot:{...qMatrixData},omegaSnapshot:{...omegaMatrixData}};
+    return {temp,timeHours,totalLength:totalEq,sourceLength:filmEq,filmThickness:sourceLength,totalThickness:totalLength,filmScale,filmCationDensity,N,targetD0,closure,integrator,mgFilm,elements,matrixQVector:buildQVector('Mg'),matrixOmegaVector:buildOmegaVector('Mg'),qSnapshot:{...qMatrixData},omegaSnapshot:{...omegaMatrixData}};
 }
 
 function buildQVector(species) {
@@ -1420,7 +1686,7 @@ function buildOmegaVector(species) {
                     if(elapsed>=3 && msg.fraction>0) {
                         const left=elapsed*(1-msg.fraction)/msg.fraction;
                         const text=left<90?Math.max(1,Math.round(left))+' s':left<5400?Math.round(left/60)+' min':(left/3600).toFixed(1)+' h';
-                        document.getElementById('result-meta').textContent=calculating+' About '+text+' left'+(left>300?' — the fastest cation sets the time step; a coarser grid or shorter time runs faster. Click Stop to cancel.':'.');
+                        document.getElementById('result-meta').textContent=calculating+' About '+text+' left'+(left>300?(inputs.integrator==='explicit'?' — explicit steps are limited by the fastest cation; the adaptive time integration is much faster.':' — a coarser grid runs faster.')+' Click Stop to cancel.':'.');
                     }
                 }
                 else if(msg.type==='error') fail(msg.message);
@@ -1901,6 +2167,7 @@ function attachMatrixListeners(){
     if (lastResults.solverStats) {
         csv += `Solver,${lastResults.solverStats.scheme}\n`;
         csv += `Accepted steps,${lastResults.solverStats.steps}\n`;
+        csv += `Of which implicit (backward Euler) steps,${lastResults.solverStats.implicitSteps ?? 0}\n`;
         csv += `Retried steps,${lastResults.solverStats.rejectedSteps}\n`;
     }
     csv += `Flux coupling,${lastInputs.closure==='darken'?'Darken (common lattice velocity)':'Nernst-Planck (fixed lattice sites)'}\n`;
