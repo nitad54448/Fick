@@ -484,7 +484,7 @@ body.resizing { cursor:col-resize; user-select:none; }
                 <ul>
                     <li><strong>Nernst–Planck</strong> assumes a rigid oxygen sublattice with a fixed number of cation sites: a cation can only move by exchanging with another one. For an ideal binary, $\tilde D = D_A^*D_B^*/(C_AD_A^*+C_BD_B^*)$, so the <em>slower</em> cation limits interdiffusion. This is the usual description for ionic crystals whose vacancy fraction is fixed locally by charge balance, as assumed in section 2.2.</li>
                     <li><strong>Darken</strong> assumes lattice sites are created and annihilated freely (vacancy sources and sinks, Kirkendall shift), giving one common lattice velocity. For an ideal binary, $\tilde D = C_BD_A^*+C_AD_B^*$, so the <em>faster</em> cation dominates.</li>
-                    <li>The two agree in the dilute limits and can differ by orders of magnitude at intermediate compositions when the tracer diffusivities differ strongly (Fe²⁺ vs Mg²⁺ at 1473 K: about 190× at 50%).</li>
+                    <li>The two agree in the dilute limits and can differ by orders of magnitude at intermediate compositions when the tracer diffusivities differ strongly (Fe²⁺ vs Mg²⁺ at 1473 K: about 95× at 50%).</li>
                     <li>Neither closure includes Manning correlation (vacancy-wind) factors, and the coupling is not weighted by cation charge: for aliovalent cations the charge balance enters only through the vacancy factor of section 2.2.</li>
                 </ul>
             </div>
@@ -527,7 +527,7 @@ body.resizing { cursor:col-resize; user-select:none; }
                 <p>For one dopant, the thermodynamic factor reduces to $1-2\Omega C(1-C)/(k_BT)$. A film on a pure MgO slab passes through every intermediate composition, so a Mg–dopant pair with $\Omega \ge 2k_BT$ (0.254 eV at 1473 K) always meets its spinodal and the run stops with a message naming the pair; phase separation requires a gradient-energy model. The vacancy correction and most of the parameter database remain phenomenological.</p>
                 <p>Stability is checked with a Cholesky factorization of the free-energy Hessian on the composition simplex. The cation eliminated from the reduced coordinates is the <em>most abundant</em> one at each face (fraction ≥ 1/(n+1)), so the $1/C_{ref}$ term stays small even inside the Mg-free film and no precision is lost. Positive definiteness does not depend on this choice.</p>
                 <p>Fluxes are stored on N+1 faces: the sealed boundaries at $x=0$ and $x=L$ (always zero) and the N−1 interior faces at $(k-\tfrac12)\Delta x$. Both end cells have half width.</p>
-                <p>The finite-volume solver uses upwind drift for every cation, including Mg. With Nernst–Planck coupling the flux is evaluated as pairwise cation exchange, $J_i=\sum_k \frac{D_i^*D_k^*}{\sum_m C_mD_m^*}(C_iF_k-C_kF_i)$, which is algebraically identical to the form in section 2.1, makes the total cation flux vanish exactly and keeps all concentrations within bounds. With Darken coupling a common lattice velocity enforces zero total cation flux. The time step follows current outgoing transport rates; failed trial steps are retried without clipping or renormalizing concentrations. There is no step-count cutoff. The main Run calculation button becomes Stop while the worker runs and immediately cancels it when clicked. Upwind transport adds numerical smoothing, so compare grid resolutions for sharp profiles. <a href="https://pages.nist.gov/fipy/en/latest/_downloads/fipy.pdf" target="_blank" rel="noopener">Reference: NIST FiPy manual, numerical schemes.</a></p>
+                <p>The finite-volume solver uses upwind drift for every cation, including Mg. With Nernst–Planck coupling the flux is evaluated as pairwise cation exchange, $J_i=\sum_k \frac{D_i^*D_k^*}{\sum_m C_mD_m^*}(C_iF_k-C_kF_i)$, which is algebraically identical to the form in section 2.1, makes the total cation flux vanish exactly and keeps all concentrations within bounds. With Darken coupling a common lattice velocity enforces zero total cation flux. The time step follows current outgoing transport rates; failed trial steps are retried without clipping or renormalizing concentrations. There is no step-count cutoff: the explicit time step is set by the fastest cation on the grid, so a film that combines a fast cation (Li⁺, Fe²⁺) with vacancy-producing donors can need tens of millions of steps; the estimated remaining time is shown while the run proceeds. The main Run calculation button becomes Stop while the worker runs and immediately cancels it when clicked. Upwind transport adds numerical smoothing, so compare grid resolutions for sharp profiles. <a href="https://pages.nist.gov/fipy/en/latest/_downloads/fipy.pdf" target="_blank" rel="noopener">Reference: NIST FiPy manual, numerical schemes.</a></p>
                 <p><a href="https://ocw.mit.edu/courses/3-205-thermodynamics-and-kinetics-of-materials-fall-2006/4aa3ce8d667e1dbc481198aee896dfd9_lecture10_review.pdf" target="_blank" rel="noopener">Reference: MIT lecture on spinodal decomposition and gradient energy</a>.</p>
             </div>
         </div>
@@ -908,7 +908,7 @@ body.resizing { cursor:col-resize; user-select:none; }
 
                 if (step % 100 === 0 && performance.now() - lastReport >= 250) {
                     lastReport = performance.now();
-                    self.postMessage({ type: 'progress', percent: Math.min(99, Math.floor((current_time / Time_s) * 100)), steps: step });
+                    self.postMessage({ type: 'progress', percent: Math.min(99, Math.floor((current_time / Time_s) * 100)), fraction: current_time / Time_s, steps: step });
                 }
             }
 
@@ -1412,7 +1412,17 @@ function buildOmegaVector(species) {
             worker.onmessage=e=>{
                 if(worker!==activeWorker) return;
                 const msg=e.data;
-                if(msg.type==='progress') updateStatus(msg.percent,msg.percent+'% · '+msg.steps.toLocaleString()+' steps');
+                if(msg.type==='progress') {
+                    updateStatus(msg.percent,msg.percent+'% · '+msg.steps.toLocaleString()+' steps');
+                    // Remaining time, extrapolated from the simulated fraction. Long estimates mean a fast
+                    // cation (or a vacancy-rich film) is setting a very small explicit time step.
+                    const elapsed=(performance.now()-started)/1000;
+                    if(elapsed>=3 && msg.fraction>0) {
+                        const left=elapsed*(1-msg.fraction)/msg.fraction;
+                        const text=left<90?Math.max(1,Math.round(left))+' s':left<5400?Math.round(left/60)+' min':(left/3600).toFixed(1)+' h';
+                        document.getElementById('result-meta').textContent=calculating+' About '+text+' left'+(left>300?' — the fastest cation sets the time step; a coarser grid or shorter time runs faster. Click Stop to cancel.':'.');
+                    }
+                }
                 else if(msg.type==='error') fail(msg.message);
                 else if(msg.type==='complete') {
                     activeWorker.terminate(); worker=null;
@@ -1424,7 +1434,8 @@ function buildOmegaVector(species) {
                     try { renderResults(msg,inputs); } catch(err) { showNotice('Results are ready, but the chart could not load. Check your connection or download the CSV. '+err.message); }
                 }
             };
-            document.getElementById('result-meta').textContent=`Calculating 0–${fmtLen(inputs.totalLength)} µm eq. · film ${inputs.filmThickness} µm · ${inputs.N} grid points…`;
+            const calculating=`Calculating 0–${fmtLen(inputs.totalLength)} µm eq. · film ${inputs.filmThickness} µm · ${inputs.N} grid points…`, started=performance.now();
+            document.getElementById('result-meta').textContent=calculating;
             updateStatus(0,'Calculating'); worker.postMessage(inputs);
         } catch(err) { fail(err.message); }
     }
