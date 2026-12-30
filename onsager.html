@@ -3,21 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onsager Diffusion v9.3</title>
+    <title>Onsager Diffusion v10.0</title>
     
-    <!-- Pinned: an unpinned URL silently jumps to future major versions. Hammer must load before the zoom plugin. -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <!-- Pinned versions with integrity hashes: a changed or tampered CDN file is refused. When changing a version, update its hash. Hammer must load before the zoom plugin. -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js" integrity="sha384-Cs3dgUx6+jDxxuqHvVH8Onpyj2LF1gKZurLDlhqzuJmUqVYMJ0THTWpxK5Z086Zm" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js" integrity="sha384-zPzbVRXfR492Sd5D+HydTYCxxgHAfgVO8KERbLlpeH5unsmbAEXrscGUUqLZG9BM" crossorigin="anonymous"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" integrity="sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous" />
     
     <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] }
     };
     </script>
-    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha384-Wuix6BuhrWbjDBs24bXrjf4ZQ5aFeFWBuKkFekO2t8xFU0iNaLQfp2K6/1Nxveei" crossorigin="anonymous"></script>
     
 <style>
     /* --- 1. Variables & Reset --- */
@@ -379,6 +379,14 @@ body.resizing { cursor:col-resize; user-select:none; }
                         <input type="text" id="targetD0" value="4.19e-8" onchange="debouncedUpdate()">
                     </div>
                     <div class="input-group col-span-2">
+                        <label>Flux coupling between cations</label>
+                        <select id="closure" onchange="debouncedUpdate()">
+                            <option value="np" selected>Nernst–Planck: fixed lattice sites (slower cation limits)</option>
+                            <option value="darken">Darken: moving lattice (faster cation dominates)</option>
+                        </select>
+                        <small style="color:var(--text-muted)">See Theory &amp; Refs, section 2.1.</small>
+                    </div>
+                    <div class="input-group col-span-2">
                         <button onclick="openInteractionModal()" class="btn" style="width:100%; background:white; border:1px solid #c7d2fe; color:#3730a3;">
                             <i class="fas fa-project-diagram"></i> Edit Q & Ω Matrices
                         </button>
@@ -436,7 +444,7 @@ body.resizing { cursor:col-resize; user-select:none; }
     <div class="help-container">
         <div class="help-header">
             <h1>Theory & Documentation</h1>
-            <p>Onsager Multi-Component Diffusion Solver • v9.3</p>
+            <p>Onsager Multi-Component Diffusion Solver • v10.0</p>
         </div>
 
         <div class="help-section">
@@ -452,26 +460,32 @@ body.resizing { cursor:col-resize; user-select:none; }
 
 <div class="help-section">
             <h2 class="help-title">2. Physical Models</h2>
-            <p>Initially the deposited film contains 100% selected non-Mg cations, while the substrate is pure MgO. The domain spans film plus slab. Both external boundaries are sealed; Mg can diffuse into the film during annealing. Set time to zero to inspect the initial state. One finite-volume cell crossing the initial interface contains the volume-weighted average of both layers. Film percentages are cation-site fractions, not oxide mass or formula-unit fractions; this constant-site-density model does not resolve separate oxide phases, oxygen transport or density changes.</p>
+            <p>Initially the deposited film contains the selected cations (Mg may be one of them, but not the only one), while the substrate is pure MgO. The domain spans film plus slab. Both external boundaries are sealed; Mg can diffuse into the film during annealing. Set time to zero to inspect the initial state. One finite-volume cell crossing the initial interface contains the volume-weighted average of both layers. Film percentages are fractions of the cations, not oxide mass or formula-unit fractions; the model does not resolve separate oxide phases or oxygen transport. Differences in cation density are handled by the MgO-equivalent depth axis described below.</p>
 
             <div class="theory-box box-info" id="oxygen-density-help">
                 <h4>Oxygen, film composition &amp; density assumptions</h4>
                 <p><strong>What the percentages mean.</strong> Film inputs and concentration profiles describe the fractions of cation sites occupied by each element. A film containing four cations at 25% each has 100% of its cation sites assigned to those elements. Oxygen is outside that percentage total; these values are not oxide mass percentages or percentages of all atoms.</p>
                 <p><strong>Oxygen is implicit.</strong> The model does not solve oxygen concentration, oxygen diffusion, exchange with the atmosphere, or the oxygen-to-cation ratio of each oxide. Cation valence enters a phenomenological vacancy correction, but this is not an explicit oxygen or charge-balance calculation.</p>
-                <p><strong>Film density correction.</strong> Each film cation carries its oxide (e.g. Cr₂O₃, TiO₂) with molar mass, bulk density and cations per formula unit. The film's cation density is $n_{film}=1/\sum_i x_i\,M_i/(\rho_i\nu_i)$ (ideal mixing of volume per cation, $\nu_i$ = cations per formula unit). The solver runs in <em>MgO-equivalent depth</em>: the film thickness is multiplied by $n_{film}/n_{MgO}$ ($n_{MgO}$ = 88,825 mol/m³), so every length unit holds the same moles of cations per area as MgO, while the single-crystal substrate keeps its real thickness. Profiles, the interface marker and the CSV use this depth axis, and fluxes in mol/m²/s remain correct. Porosity, thermal expansion and volume change on mixing are not modelled, and the film is still treated as a full cation lattice.</p>
-                <p><strong>Flux conversion.</strong> To display and export fluxes in mol/m²/s, the code multiplies its fraction-based flux by <strong>88,825 mol of cation sites/m³</strong>. For MgO, this corresponds to approximately <strong>3.58 g/cm³</strong>. This factor converts the flux units; it is valid throughout because the solver depth axis is MgO-equivalent (see film density correction).</p>
-                <p><strong>Comparison with an experimental film.</strong> Converting deposited oxide amounts into a cation inventory requires the oxide stoichiometries and an appropriate density or measured mass per unit area. Quantitatively modeling a film whose site density differs from MgO also requires extending the transport model. Film thickness and cation percentages alone do not supply those properties.</p>
+                <p><strong>Film density correction.</strong> Each film cation carries its oxide (e.g. Cr₂O₃, TiO₂) with molar mass, bulk density and cations per formula unit. The film's cation density is $n_{film}=1/\sum_i x_i\,M_i/(\rho_i\nu_i)$ (ideal mixing of volume per cation, $\nu_i$ = cations per formula unit). The solver runs in <em>MgO-equivalent depth</em> $\xi$: the film thickness is multiplied by $n_{film}/n_{MgO}$ ($n_{MgO}$ = 88,825 mol/m³), so every length unit holds the same moles of cations per area as MgO, while the single-crystal substrate keeps its real thickness. Profiles, the interface marker and the CSV use this depth axis.</p>
+                <p><strong>Diffusivity on the equivalent axis.</strong> Because $d\xi=(n/n_{MgO})\,dx$, a flux $-D\,n\,\partial C/\partial x$ becomes $-D\,(n/n_{MgO})^2\,n_{MgO}\,\partial C/\partial\xi$. Every diffusivity is therefore multiplied by $(n(x)/n_{MgO})^2$, with the local cation density $n=1/\sum_i C_i\,M_i/(\rho_i\nu_i)$ recomputed from the current composition as Mg mixes in (factor 0.80 in pure FeO, 0.60 in Cr₂O₃, 0.36 in TiO₂, 2.3 in Li₂O, 1 in MgO). Mg always uses the MgO density, in the film as well. Porosity, thermal expansion and volume change on mixing are not modelled.</p>
+                <p><strong>Flux conversion.</strong> To display and export fluxes in mol/m²/s, the code multiplies its fraction-based flux by <strong>88,825 mol of cation sites/m³</strong>. For MgO, this corresponds to approximately <strong>3.58 g/cm³</strong>. This factor converts the flux units; it is valid throughout because the solver depth axis is MgO-equivalent and the diffusivities carry the density factor above.</p>
+                <p><strong>Comparison with an experimental film.</strong> Converting deposited oxide amounts into a cation inventory requires the oxide stoichiometries and an appropriate density or measured mass per unit area. The bulk oxide densities offered as defaults overestimate the cation inventory of a porous or amorphous film; enter the measured film density where it is known.</p>
             </div>
 
             <div class="theory-box">
-                <h4>2.1 Onsager Flux Equation</h4>
+                <h4>2.1 Coupled Flux Equation</h4>
                 <p>
-                    For each species $i$, the flux is governed by the gradients of <em>all</em> concentrations, split into kinetic cross-coupling and thermodynamic driving forces:
+                    Each cation $i$ responds to its own chemical-potential gradient (the force $F_i$ of section 2.3, which contains the gradients of <em>all</em> concentrations through $\Omega$). The cations are then coupled by the requirement that cation sites are conserved, $\sum_i J_i = 0$. Two closures can be selected in panel 3:
                 </p>
-                <div class="math-block">$$ J_i = - \sum_{j} \sum_{k} D_{ik}^{kin} \Phi_{kj} \nabla C_j $$</div>
+                <div class="math-block">
+                    $$ \textbf{Nernst–Planck (default):}\quad J_i = -D_i^*F_i + \frac{C_iD_i^*}{\sum_k C_kD_k^*}\sum_k D_k^*F_k $$
+                    $$ \textbf{Darken:}\quad J_i = -D_i^*F_i + C_i\sum_k D_k^*F_k $$
+                </div>
                 <ul>
-                    <li><strong>$D_{ik}^{kin}$:</strong> Onsager-Manning kinetic coefficients (Vacancy Wind / Site sharing).</li>
-                    <li><strong>$\Phi_{kj}$:</strong> Thermodynamic factor matrix derived from the $\Omega$-matrix.</li>
+                    <li><strong>Nernst–Planck</strong> assumes a rigid oxygen sublattice with a fixed number of cation sites: a cation can only move by exchanging with another one. For an ideal binary, $\tilde D = D_A^*D_B^*/(C_AD_A^*+C_BD_B^*)$, so the <em>slower</em> cation limits interdiffusion. This is the usual description for ionic crystals whose vacancy fraction is fixed locally by charge balance, as assumed in section 2.2.</li>
+                    <li><strong>Darken</strong> assumes lattice sites are created and annihilated freely (vacancy sources and sinks, Kirkendall shift), giving one common lattice velocity. For an ideal binary, $\tilde D = C_BD_A^*+C_AD_B^*$, so the <em>faster</em> cation dominates.</li>
+                    <li>The two agree in the dilute limits and can differ by orders of magnitude at intermediate compositions when the tracer diffusivities differ strongly (Fe²⁺ vs Mg²⁺ at 1473 K: about 190× at 50%).</li>
+                    <li>Neither closure includes Manning correlation (vacancy-wind) factors, and the coupling is not weighted by cation charge: for aliovalent cations the charge balance enters only through the vacancy factor of section 2.2.</li>
                 </ul>
             </div>
 
@@ -484,17 +498,18 @@ body.resizing { cursor:col-resize; user-select:none; }
                     $$ D_i^*(x) = D_{0,i}\, \exp\left(-\frac{\sum_j C_j(x)\, Q_{ij}}{k_B T}\right) \times V_{factor}(x) $$
                 </div>
                 <p style="font-size:13px; margin-top:8px;">
-                    The same $V_{factor}$ multiplies <strong>every</strong> cation, including the host Mg, because all of them jump through the same cation vacancies. $V_{factor}$ is the local free cation-vacancy fraction divided by its value in the undoped slab, so the tabulated $D_0$ and $Q$ (measured on nominally pure crystals) apply unchanged in the slab.
+                    The same $V_{factor}$ multiplies <strong>every</strong> cation, including the host Mg, because all of them jump through the same cation vacancies. $V_{factor}$ is the local fraction of cation sites that are free vacancies divided by its value in the undoped slab, so the tabulated $D_0$ and $Q$ (measured on nominally pure crystals) apply unchanged in the slab.
                 </p>
                 <div class="math-block">
-                    $$ [V_{Mg}]-[V_O]=d,\qquad [V_{Mg}][V_O]=K_S=e^{-H_S/k_BT},\qquad d=V_{bg}+\sum_i C_i\frac{Z_i-2}{2} $$
-                    $$ V_{factor}=\frac{[V_{Mg}]\left(1-f_{assoc}\tanh(\max(0,d-V_{bg})/V_{sat})\right)}{[V_{Mg}]_{d=V_{bg}}} $$
+                    $$ [V_{Mg}]-[V_O]=d,\qquad [V_{Mg}][V_O]=K_S=e^{-H_S/k_BT},\qquad d=V_{bg}+\max\Big(0,\sum_i C_i\frac{Z_i-2}{2}\Big) $$
+                    $$ v_{free}=[V_{Mg}]\left(1-f_{assoc}\tanh\frac{d-V_{bg}}{V_{sat}}\right),\qquad V_{factor}=\frac{v_{free}/(1+[V_{Mg}])}{\big(v_{free}/(1+[V_{Mg}])\big)_{d=V_{bg}}} $$
                 </div>
                 <ul style="font-size:13px;">
                     <li><strong>$V_{bg}=10^{-4}$</strong> is the <em>extrinsic</em> background of cation vacancies compensating trivalent impurities in nominally pure MgO (commercial crystals: roughly 15–1000 ppm). It is not an intrinsic limit.</li>
                     <li><strong>$H_S = 6.7$ eV</strong> (≈650 kJ/mol Schottky-pair enthalpy) gives a temperature-dependent intrinsic level $\sqrt{K_S}$, ≈3×10⁻¹² at 1473 K. It matters only where acceptors outweigh the background.</li>
-                    <li>Donors ($Z&gt;2$): one cation vacancy per two M³⁺ or per M⁴⁺. A pure trivalent film therefore reaches $V_{factor}\approx 2500$ (after association), a pure Ti film ≈5000.</li>
-                    <li>Acceptors ($Z&lt;2$) are assumed compensated by oxygen vacancies only; hole compensation is not modelled, so cation-vacancy suppression (and the slowdown) in acceptor-rich regions is an upper bound.</li>
+                    <li>$[V_{Mg}]$ and $d$ are counted per cation. The cation sites are the cations plus the vacancies, so the jump rate uses the site fraction $v_{free}/(1+[V_{Mg}])$.</li>
+                    <li>Donors ($Z&gt;2$): one cation vacancy per two M³⁺ or per M⁴⁺. A pure trivalent film has one third of its cation sites vacant and reaches $V_{factor}\approx 1670$ after association; a pure Ti film has half of them vacant and reaches ≈2500.</li>
+                    <li>Acceptors ($Z&lt;2$) first cancel donors. A net acceptor excess is assumed to be compensated by holes (as in the [Li]⁰ centre of MgO:Li), so it leaves the cation vacancies at the background level, $V_{factor}=1$. Compensation by oxygen vacancies, which would suppress cation vacancies and slow every cation, is not modelled, so diffusion rates in acceptor-rich regions are an upper bound. Earlier versions assumed oxygen-vacancy compensation only, which froze acceptor films completely.</li>
                     <li>$f_{assoc}=0.5$, $V_{sat}=0.02$: phenomenological vacancy–donor association, applied equally to all cations. Real M³⁺–vacancy pairs speed up the trivalent cation and slow the others (Van Orman et al. 2009), which this model does not separate.</li>
                 </ul>
                 <p style="font-size:13px;"><strong>Default Q matrix.</strong> $Q_{ij}=Q_i$ for every environment $j$, applied the same way to Mg and to the dopants. This reproduces the measured dilute tracer value in MgO and assumes no composition dependence of the barrier. Composition dependence then comes only from $V_{factor}$ and $\Omega$. Edit the Q matrix in the Interaction dialog when environment-dependent data exist.</p>
@@ -508,12 +523,11 @@ body.resizing { cursor:col-resize; user-select:none; }
                 <div class="math-block">
                     $$ g = k_B T\sum_i C_i\ln C_i + h, \qquad h=\sum_{i&lt;j}\Omega_{ij}C_iC_j $$
                     $$ F_i = \nabla C_i + \frac{C_i}{k_BT}\left(\sum_j\Omega_{ij}\nabla C_j-\nabla h\right) $$
-                    $$ J_i = -D_i^*F_i + C_i\sum_k D_k^*F_k $$
                 </div>
-                <p>For one dopant, the thermodynamic factor reduces to $1-2\Omega C(1-C)/(k_BT)$. Unstable or marginal compositions stop with a message; phase separation requires a gradient-energy model. The vacancy correction and most of the parameter database remain phenomenological.</p>
+                <p>For one dopant, the thermodynamic factor reduces to $1-2\Omega C(1-C)/(k_BT)$. A film on a pure MgO slab passes through every intermediate composition, so a Mg–dopant pair with $\Omega \ge 2k_BT$ (0.254 eV at 1473 K) always meets its spinodal and the run stops with a message naming the pair; phase separation requires a gradient-energy model. The vacancy correction and most of the parameter database remain phenomenological.</p>
                 <p>Stability is checked with a Cholesky factorization of the free-energy Hessian on the composition simplex. The cation eliminated from the reduced coordinates is the <em>most abundant</em> one at each face (fraction ≥ 1/(n+1)), so the $1/C_{ref}$ term stays small even inside the Mg-free film and no precision is lost. Positive definiteness does not depend on this choice.</p>
                 <p>Fluxes are stored on N+1 faces: the sealed boundaries at $x=0$ and $x=L$ (always zero) and the N−1 interior faces at $(k-\tfrac12)\Delta x$. Both end cells have half width.</p>
-                <p>The finite-volume solver uses upwind drift for every cation, including Mg, with a common lattice velocity that enforces zero total cation flux. The time step follows current outgoing transport rates; failed trial steps are retried without clipping or renormalizing concentrations. There is no step-count cutoff. The main Run calculation button becomes Stop while the worker runs and immediately cancels it when clicked. Upwind transport adds numerical smoothing, so compare grid resolutions for sharp profiles. <a href="https://pages.nist.gov/fipy/en/latest/_downloads/fipy.pdf" target="_blank" rel="noopener">Reference: NIST FiPy manual, numerical schemes.</a></p>
+                <p>The finite-volume solver uses upwind drift for every cation, including Mg. With Nernst–Planck coupling the flux is evaluated as pairwise cation exchange, $J_i=\sum_k \frac{D_i^*D_k^*}{\sum_m C_mD_m^*}(C_iF_k-C_kF_i)$, which is algebraically identical to the form in section 2.1, makes the total cation flux vanish exactly and keeps all concentrations within bounds. With Darken coupling a common lattice velocity enforces zero total cation flux. The time step follows current outgoing transport rates; failed trial steps are retried without clipping or renormalizing concentrations. There is no step-count cutoff. The main Run calculation button becomes Stop while the worker runs and immediately cancels it when clicked. Upwind transport adds numerical smoothing, so compare grid resolutions for sharp profiles. <a href="https://pages.nist.gov/fipy/en/latest/_downloads/fipy.pdf" target="_blank" rel="noopener">Reference: NIST FiPy manual, numerical schemes.</a></p>
                 <p><a href="https://ocw.mit.edu/courses/3-205-thermodynamics-and-kinetics-of-materials-fall-2006/4aa3ce8d667e1dbc481198aee896dfd9_lecture10_review.pdf" target="_blank" rel="noopener">Reference: MIT lecture on spinodal decomposition and gradient energy</a>.</p>
             </div>
         </div>
@@ -541,7 +555,7 @@ body.resizing { cursor:col-resize; user-select:none; }
             <div class="theory-box box-warning">
                 <h4>3.2 Interaction Energies ($\Omega$)</h4>
                 <p style="font-size:12px; margin-bottom:10px; color:#78350f;">
-                    All values are model estimates, generated from the code. Pairs not listed use the Default (0.05 eV). Negative Ω is attractive (favors mixing).
+                    All values are model estimates, generated from the code. Pairs not listed use the Default (0.05 eV). Negative Ω is attractive (favors mixing). Limited solubility of aliovalent oxides in MgO (spinel or second-phase formation) cannot be represented by a single-phase regular solution, so the Mg–aliovalent defaults are kept weakly repulsive and below $2k_BT$; the profiles for those cations show how far diffusion could carry them, not whether the solid solution exists.
                 </p>
                 <table class="param-table">
                     <thead>
@@ -584,7 +598,7 @@ body.resizing { cursor:col-resize; user-select:none; }
             <div class="element-grid">
                 <div class="input-group grid-full">
                     <label>Dopant</label>
-                    <select class="el-name" onchange="updateElementParams(this)"></select>
+                    <select class="el-name"></select>
                 </div>
                 <div class="input-group">
                     <label>D*₀</label>
@@ -653,7 +667,20 @@ body.resizing { cursor:col-resize; user-select:none; }
     // H_SCHOTTKY: Schottky-pair formation enthalpy (~650 kJ/mol = 6.7 eV). The intrinsic
     //   vacancy fraction sqrt(K_S) is temperature dependent (~3e-12 at 1473 K).
     // F_ASSOC, V_SAT: phenomenological association of vacancies with donor cations.
+    // Vacancy counts are per cation; jump rates use the fraction of cation SITES that are free vacancies.
     const V_BG = 1e-4, H_SCHOTTKY = 6.7, F_ASSOC = 0.5, V_SAT = 0.02;
+
+    function unstableMessage(frac, omega, kBT, names) {
+        let best = null;
+        for (let i = 0; i < frac.length; i++) for (let j = i + 1; j < frac.length; j++)
+            if (frac[i] > 1e-6 && frac[j] > 1e-6 && (!best || omega[i][j] > best.v)) best = {i, j, v: omega[i][j]};
+        const label = k => names?.[k] ?? ('cation ' + k);
+        const comp = Array.from(frac, (f, k) => f > 5e-4 ? label(k) + ' ' + (f * 100).toFixed(1) + '%' : null).filter(Boolean).join(', ');
+        return 'Unstable (spinodal) composition reached (' + comp + ').' +
+            (best ? ' Largest repulsive interaction present: Ω(' + label(best.i) + '–' + label(best.j) + ') = ' + best.v + ' eV.' : '') +
+            ' A binary pair mixes at all compositions only if Ω < 2·kB·T = ' + (2 * kBT).toFixed(3) + ' eV at this temperature.' +
+            ' Lower that Ω under "Edit Q & Ω Matrices" or raise the temperature; this single-phase solver cannot model phase separation.';
+    }
 
     self.onmessage = function(e) {
         const inputs = e.data;
@@ -717,7 +744,11 @@ body.resizing { cursor:col-resize; user-select:none; }
             let step = 0;
             const targetFrames = 40;
             let nextFrame = 1;
-            const frameInterval = Time_s / targetFrames;
+            // The last frame lands exactly on Time_s (no rounding-induced extra frame).
+            const frameTime = k => k >= targetFrames ? Time_s : Time_s * k / targetFrames;
+            // Flux coupling: 'darken' = one common lattice velocity; otherwise Nernst-Planck
+            // (pairwise cation exchange on fixed lattice sites).
+            const darken = inputs.closure === 'darken';
             let rejectedSteps = 0;
             let lastReport = performance.now();
 
@@ -736,8 +767,10 @@ body.resizing { cursor:col-resize; user-select:none; }
                 throw new Error('Omega must be finite, symmetric and zero on its diagonal.');
             const thermoScratch = {
                 excess: new Float64Array(count + 1), chol: new Float64Array(count * count),
-                frac: new Float64Array(count + 1), idx: new Int32Array(count), enthalpyGrad: 0
+                frac: new Float64Array(count + 1), idx: new Int32Array(count), enthalpyGrad: 0,
+                names: ['Mg', ...species.map(s => s.name)]
             };
+            const forward = new Float64Array(count+1), backward = new Float64Array(count+1);
             const local = new Float64Array(count), grads = new Float64Array(count);
             const left = new Float64Array(count+1), right = new Float64Array(count+1);
             const faceD = new Float64Array(count+1), drift = new Float64Array(count+1);
@@ -765,38 +798,61 @@ body.resizing { cursor:col-resize; user-select:none; }
                         left[0] -= left[a+1]; right[0] -= right[a+1];
                         faceD[a+1] = (species[a].D_star_map[i] + species[a].D_star_map[i+1]) / 2;
                     }
-                    for (let a = 0; a <= count; a++) {
-                        drift[a] = -faceD[a] * (thermoScratch.excess[a] - enthalpyGrad) / kBT;
-                        breaks[a] = -drift[a];
-                    }
-                    // Upwind drift with one common lattice velocity enforces sum(J_i)=0.
-                    // Its root is piecewise linear; solve exactly in the active interval.
-                    breaks.sort();
-                    let velocity = NaN, low = -Infinity;
-                    for (let interval = 0; interval <= count+1; interval++) {
-                        const high = interval <= count ? breaks[interval] : Infinity;
-                        let slope = 0, intercept = 0;
+                    if (darken) {
+                        // Darken: upwind drift with one common lattice velocity enforces sum(J_i)=0.
+                        // The sum is piecewise linear in that velocity; solve exactly in the active interval.
                         for (let a = 0; a <= count; a++) {
-                            const donor = -drift[a] <= low ? left[a] : right[a];
-                            slope += donor;
-                            intercept += faceD[a] * (left[a]-right[a]) / dx + drift[a] * donor;
+                            drift[a] = -faceD[a] * (thermoScratch.excess[a] - enthalpyGrad) / kBT;
+                            breaks[a] = -drift[a];
                         }
-                        if (slope > 1e-14) {
-                            const root = -intercept / slope;
-                            if (root >= low && root <= high) { velocity = root; break; }
-                        } else if (Math.abs(intercept) < 1e-30 && Number.isFinite(low)) {
-                            velocity = low; break;
+                        breaks.sort();
+                        let velocity = NaN, low = -Infinity;
+                        for (let interval = 0; interval <= count+1; interval++) {
+                            const high = interval <= count ? breaks[interval] : Infinity;
+                            let slope = 0, intercept = 0;
+                            for (let a = 0; a <= count; a++) {
+                                const donor = -drift[a] <= low ? left[a] : right[a];
+                                slope += donor;
+                                intercept += faceD[a] * (left[a]-right[a]) / dx + drift[a] * donor;
+                            }
+                            if (slope > 1e-14) {
+                                const root = -intercept / slope;
+                                if (root >= low && root <= high) { velocity = root; break; }
+                            } else if (Math.abs(intercept) < 1e-30 && Number.isFinite(low)) {
+                                velocity = low; break;
+                            }
+                            low = high;
                         }
-                        low = high;
+                        if (!Number.isFinite(velocity)) throw new Error('Unable to resolve the coupled lattice velocity.');
+                        for (let a = 0; a <= count; a++) {
+                            const v = drift[a] + velocity;
+                            forward[a] = faceD[a]/dx + Math.max(v,0);
+                            backward[a] = faceD[a]/dx + Math.max(-v,0);
+                        }
+                    } else {
+                        // Nernst-Planck (fixed lattice sites), written as pairwise cation exchange:
+                        //   J_a = sum_b K_ab (c_a F_b - c_b F_a),  K_ab = D_a D_b / sum_k c_k D_k.
+                        // Each pair is antisymmetric, so sum(J_a)=0 exactly, and with upwinded
+                        // exchange drift every rate is nonnegative (concentrations stay in bounds).
+                        let mobility = 0;
+                        for (let a = 0; a <= count; a++) {
+                            mobility += faceD[a] * (left[a] + right[a]) / 2;
+                            forward[a] = 0; backward[a] = 0;
+                        }
+                        if (!(mobility > 0)) throw new Error('All diffusivities are zero; check D₀, Q and temperature.');
+                        for (let a = 0; a < count; a++) for (let b = a + 1; b <= count; b++) {
+                            const K = faceD[a] * faceD[b] / mobility;
+                            // Exchange drift: a moves right (b left) when the excess potential of b rises faster.
+                            const u = (thermoScratch.excess[b] - thermoScratch.excess[a]) / kBT;
+                            const up = K * (1/dx + Math.max(u,0)), down = K * (1/dx + Math.max(-u,0));
+                            forward[a] += up * right[b];   backward[a] += down * left[b];
+                            forward[b] += down * right[a]; backward[b] += up * left[a];
+                        }
                     }
-                    if (!Number.isFinite(velocity)) throw new Error('Unable to resolve the coupled lattice velocity.');
                     for (let a = 0; a <= count; a++) {
-                        const v = drift[a] + velocity;
-                        const forward = faceD[a]/dx + Math.max(v,0);
-                        const backward = faceD[a]/dx + Math.max(-v,0);
-                        faceFlux[a] = forward * left[a] - backward * right[a];
-                        outgoing[a][i] += forward;
-                        outgoing[a][i+1] += backward;
+                        faceFlux[a] = forward[a] * left[a] - backward[a] * right[a];
+                        outgoing[a][i] += forward[a];
+                        outgoing[a][i+1] += backward[a];
                         if (!Number.isFinite(faceFlux[a])) throw new Error('Non-finite transport coefficients.');
                         if (a > 0) species[a-1].Flux[i+1] = faceFlux[a];
                     }
@@ -813,7 +869,7 @@ body.resizing { cursor:col-resize; user-select:none; }
                 updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT);
 
                 calculateFlux();
-                dt=Math.min(transportDt, Time_s-current_time, nextFrame*frameInterval-current_time);
+                dt=Math.min(transportDt, Time_s-current_time, frameTime(nextFrame)-current_time);
                 if (!Number.isFinite(dt) || dt <= 0) throw new Error('Transport rates exceed the numerical range. Check diffusion parameters and geometry.');
                 if(current_time+dt===current_time) throw new Error('Time step is below numerical precision.');
                 if(step===0 && inputs.mode==='history') saveFrame();
@@ -842,7 +898,7 @@ body.resizing { cursor:col-resize; user-select:none; }
                 }
                 species.forEach(s=>{const old=s.C;s.C=s.C_new;s.C_new=old;});
                 current_time += dt;
-                if (current_time >= nextFrame*frameInterval || current_time >= Time_s) {
+                if (current_time >= frameTime(nextFrame)) {
                     nextFrame++;
                     if(inputs.mode==='history') {
                         updateDiffusivities(species,matrixMap,matrixD0,matrixQVec,N,kBT); calculateFlux(); saveFrame();
@@ -864,7 +920,7 @@ body.resizing { cursor:col-resize; user-select:none; }
                 finalMatrix[i] = Math.max(0, 1 - sum);
             }
 
-            self.postMessage({ type: 'complete', species, matrix: finalMatrix, matrixHistory, historyTimes, dx, interfaceX: Source_m, solverStats: {steps: step, rejectedSteps, scheme: 'Conservative upwind drift with adaptive positivity time step'} });
+            self.postMessage({ type: 'complete', species, matrix: finalMatrix, matrixHistory, historyTimes, dx, interfaceX: Source_m, solverStats: {steps: step, rejectedSteps, scheme: 'Conservative upwind drift with adaptive positivity time step; ' + (darken ? 'Darken (common lattice velocity)' : 'Nernst-Planck (fixed lattice sites)') + ' flux coupling'} });
 
         } catch (err) { self.postMessage({ type: 'error', message: err.message }); }
     };
@@ -908,7 +964,7 @@ function regularSolutionForces(c, grad, omega, kBT, scratch) {
             for (let k = 0; k < b; k++) value -= chol[a*n+k] * chol[b*n+k];
             if (a === b) {
                 if (!Number.isFinite(value) || value <= 1e-12)
-                    throw new Error('Spinodal or marginally stable composition: this single-phase solver cannot model phase separation. Reduce repulsive Omega values or change temperature/composition; phase separation needs a gradient-energy model.');
+                    throw new Error(unstableMessage(frac, omega, kBT, scratch.names));
                 chol[a*n+b] = Math.sqrt(value);
             } else chol[a*n+b] = value / chol[b*n+b];
         }
@@ -917,7 +973,8 @@ function regularSolutionForces(c, grad, omega, kBT, scratch) {
 
 // Free cation-vacancy fraction from electroneutrality + Schottky equilibrium:
 //   [V_Mg] - [V_O] = d,  [V_Mg][V_O] = K_S = exp(-H_S/kBT)
-// d = V_BG + sum_i c_i (Z_i - 2)/2  (donors add vacancies; acceptors are compensated by V_O).
+// d = V_BG + max(0, sum_i c_i (Z_i - 2)/2), vacancies per cation. Donors add vacancies; acceptors
+// cancel donors, and a net acceptor excess is assumed hole-compensated, leaving the background level.
 // Both branches are written without cancellation.
 function cationVacancies(d, K_S) {
     const root = Math.sqrt(d * d + 4 * K_S);
@@ -926,33 +983,44 @@ function cationVacancies(d, K_S) {
 
 function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
     const K_S = Math.exp(-H_SCHOTTKY / kBT);
-    const V_ref = cationVacancies(V_BG, K_S); // undoped slab -> V_factor = 1
+    const V_bgTotal = cationVacancies(V_BG, K_S);
+    const V_ref = V_bgTotal / (1 + V_bgTotal); // undoped slab, per cation site -> V_factor = 1
 
     for (let x = 0; x < N; x++) {
         let sumC = 0;
         let excess_signed = 0; // net donor charge, in cation-vacancy equivalents
+        let dopantVolume = 0;  // volume per cation relative to MgO, dopant part
 
         species.forEach(s => {
             sumC += s.C[x];
             const Z = s.valence ?? 2;
             excess_signed += s.C[x] * (Z - 2) / 2;
+            dopantVolume += s.C[x] * (s.vRel ?? 1);
         });
 
         const C_mat = Math.max(0, 1 - sumC);
-        const V_total = cationVacancies(V_BG + excess_signed, K_S);
+        // A net acceptor excess is taken as hole-compensated: it does not remove the background vacancies.
+        const netDonor = Math.max(0, excess_signed);
+        const V_total = cationVacancies(V_BG + netDonor, K_S); // vacancies per cation
         // Phenomenological binding of vacancies to donor cations reduces the free fraction.
-        const V_free = V_total * (1 - F_ASSOC * Math.tanh(Math.max(0, excess_signed) / V_SAT));
-        const V_factor = V_free / V_ref;
+        const V_free = V_total * (1 - F_ASSOC * Math.tanh(netDonor / V_SAT));
+        // Cation sites = cations + vacancies, so the free-vacancy SITE fraction is V_free/(1+V_total).
+        const V_factor = V_free / (1 + V_total) / V_ref;
 
-        // Host Mg diffuses by the same cation vacancies: apply the same V_factor.
+        // The depth axis counts cations (MgO-equivalent depth). With a local cation density n(c),
+        // d(xi) = (n/n_MgO) dx, so every diffusivity is multiplied by (n/n_MgO)^2 in this coordinate.
+        const densityScale = 1 / (C_mat + dopantVolume);
+        const factor = V_factor * densityScale * densityScale;
+
+        // Host Mg diffuses by the same cation vacancies: apply the same factor.
         let Q_mat = C_mat * matrixQVec[0];
         for (let j = 0; j < species.length; j++) Q_mat += species[j].C[x] * matrixQVec[j+1];
-        matrixMap[x] = matrixD0 * Math.exp(-Q_mat / kBT) * V_factor;
+        matrixMap[x] = matrixD0 * Math.exp(-Q_mat / kBT) * factor;
 
         species.forEach(s => {
             let Q_eff = C_mat * s.qVector[0];
             for (let j = 0; j < species.length; j++) Q_eff += species[j].C[x] * s.qVector[j+1];
-            s.D_star_map[x] = s.d0 * Math.exp(-Q_eff / kBT) * V_factor;
+            s.D_star_map[x] = s.d0 * Math.exp(-Q_eff / kBT) * factor;
         });
     }
 }
@@ -1022,7 +1090,7 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
     // cation density. MgO substrate: 3.58 g/cm³, 88,825 mol cations/m³.
     const MGO_CATION_DENSITY = 88825;
     const CATION_DB = {
-        "Mg":  { label: "Mg²⁺ (Matrix / host)",     d0: 4.19e-8, valence: 2, oxide: "MgO", oxM: 40.30, oxRho: 3.58, oxCat: 1, ref: "Wuensch, Steele & Vasilos 1973 (stable-isotope, 1000–2400 °C)" },
+        "Mg":  { label: "Mg²⁺ (Matrix / host)",     d0: 4.19e-8, valence: 2, oxide: "MgO", oxM: 40.304, oxRho: 3.58, oxCat: 1, ref: "Wuensch, Steele & Vasilos 1973 (stable-isotope, 1000–2400 °C)" },
 
         // Monovalent (acceptors: compensated by oxygen vacancies; suppress cation vacancies)
         "Li":  { label: "Li⁺ (Lithium)",     d0: 2.0e-8,  valence: 1, oxide: "Li2O", oxM: 29.88, oxRho: 2.01, oxCat: 2, note: "Estimated (small radius)" },
@@ -1099,14 +1167,15 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
         "Mg-Zn": 0.25, "Ni-Zn": 0.20, "Mg-Cu": 0.15,
         "Mg-Ca": 0.65, // Large miscibility gap (Doman et al. 1963)
 
-        // Aliovalent donors (defect clustering modelled as effective repulsion)
-        "Mg-Fe3": 0.50, "Mg-Cr": 0.55, "Mg-V": 0.50,
-        "Mg-Sc": 0.45, "Mg-Ga": 0.45, "Mg-Co3": 0.50,
-        "Mg-Ti": 0.70,
+        // Aliovalent donors and acceptors: weak effective repulsion. A film on pure MgO passes through
+        // every composition, so any Mg-X value >= 2kT (0.254 eV at 1473 K) makes the run stop at the
+        // spinodal. Solubility limits (spinel / second-phase formation) are outside this model.
+        "Mg-Fe3": 0.08, "Mg-Cr": 0.08, "Mg-V": 0.08,
+        "Mg-Sc": 0.08, "Mg-Ga": 0.08, "Mg-Co3": 0.08,
+        "Mg-Ti": 0.10,
 
-        // Monovalent acceptors (charge mismatch -> effective repulsion)
-        "Mg-Li":  0.40, "Mg-Na":  0.55, "Mg-K":   0.80,
-        "Mg-Cu1": 0.45, "Mg-Ag":  0.50,
+        "Mg-Li":  0.08, "Mg-Na":  0.08, "Mg-K":   0.12,
+        "Mg-Cu1": 0.08, "Mg-Ag":  0.08,
 
         // Donor/acceptor pairs mutually compensate charge -> attractive (Ω < 0)
         "Li-Fe3": -0.10, "Na-Fe3": -0.05,
@@ -1119,8 +1188,8 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
         ["Near-ideal", ["Mg-Ni","Mg-Co2","Mg-Fe2","Ni-Co2","Fe2-Co2","Mg-Mn"]],
         ["Size / structural mismatch", ["Mg-Zn","Ni-Zn","Mg-Cu"]],
         ["Large miscibility gap (Doman et al. 1963)", ["Mg-Ca"]],
-        ["Aliovalent donor: defect clustering", ["Mg-Fe3","Mg-Cr","Mg-V","Mg-Sc","Mg-Ga","Mg-Co3","Mg-Ti"]],
-        ["Monovalent acceptor: charge mismatch", ["Mg-Li","Mg-Na","Mg-K","Mg-Cu1","Mg-Ag"]],
+        ["Aliovalent donor: weak repulsion; solubility limit not modelled", ["Mg-Fe3","Mg-Cr","Mg-V","Mg-Sc","Mg-Ga","Mg-Co3","Mg-Ti"]],
+        ["Monovalent acceptor: weak repulsion; solubility limit not modelled", ["Mg-Li","Mg-Na","Mg-K","Mg-Cu1","Mg-Ag"]],
         ["Donor–acceptor compensation (attractive)", ["Li-Fe3","Na-Fe3","Li-Cr","Na-Cr","Li-Ti","Na-Ti"]]
     ];
 
@@ -1160,6 +1229,7 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
     const read = id => { const v=document.getElementById(id).value.trim(); return v === '' ? NaN : Number(v); };
     const fail = message => { showNotice(message); return null; };
     const temp=read('temp'), timeHours=read('time'), totalLength=read('totalLength'), sourceLength=read('sourceLength'), N=read('gridPoints'), targetD0=read('targetD0');
+    const closure=document.getElementById('closure').value==='darken'?'darken':'np';
     if (!Number.isFinite(temp) || temp<600 || temp>2800) return fail('Temperature must be between 600 and 2800 K.');
     if (!Number.isFinite(timeHours) || timeHours<0 || !Number.isFinite(timeHours*3600)) return fail('Enter a finite, nonnegative anneal time. Use 0 to inspect the deposited film before diffusion.');
     if (!Number.isFinite(totalLength) || totalLength<=0) return fail('Total length must be finite and positive.');
@@ -1175,8 +1245,10 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
         if(!Number.isFinite(d0) || d0<=0) return fail(name+': D₀ must be finite and positive.');
         if(!Number.isFinite(rho)||rho<=0) return fail(name+': oxide density must be finite and positive.');
         if(![cLeft,cRight].every(v=>Number.isFinite(v)&&v>=0&&v<=100)) return fail(name+': concentrations must be between 0 and 100%.');
-        if(name==='Mg') { mgCard={cLeft,rho}; continue; } // host species: implicit in the solver
-        elements.push({name, fullLabel:CATION_DB[name].label, valence:CATION_DB[name].valence??2, oxide:CATION_DB[name].oxide, rho, d0,cLeft,cRight,color:card.querySelector('.el-color').value,qVector:buildQVector(name),omegaVector:buildOmegaVector(name)});
+        if(name==='Mg') { mgCard={cLeft}; continue; } // host species: implicit in the solver
+        // vRel: volume per cation relative to MgO, from the oxide density (ideal mixing of volume per cation).
+        const vRel=MGO_CATION_DENSITY*CATION_DB[name].oxM/(rho*CATION_DB[name].oxCat)*1e-6;
+        elements.push({name, fullLabel:CATION_DB[name].label, valence:CATION_DB[name].valence??2, oxide:CATION_DB[name].oxide, rho, vRel, d0,cLeft,cRight,color:card.querySelector('.el-color').value,qVector:buildQVector(name),omegaVector:buildOmegaVector(name)});
     }
     const mgFilm=mgCard?mgCard.cLeft:0;
     const filmTotal=elements.reduce((n,e)=>n+e.cLeft,mgFilm);
@@ -1185,14 +1257,14 @@ function updateDiffusivities(species, matrixMap, matrixD0, matrixQVec, N, kBT) {
     if(!Object.values(qMatrixData).every(v=>Number.isFinite(v)&&v>=0) || !Object.values(omegaMatrixData).every(Number.isFinite)) return fail('Q values must be finite and nonnegative; Ω values must be finite.');
     // Film cation density from the oxide densities (ideal mixing of volume per cation). The solver works
     // in MgO-equivalent depth, where one length unit holds the same cations per area as MgO: the film's
-    // thickness is scaled by n_film/n_MgO, the single-crystal substrate is unchanged.
-    const volPerCation=[...elements,...(mgCard?[{name:'Mg',cLeft:mgCard.cLeft,rho:mgCard.rho}]:[])].reduce((v,e)=>{const d=CATION_DB[e.name]; return v+(e.cLeft/filmTotal)*d.oxM/(e.rho*d.oxCat)*1e-6;},0); // m³/mol
-    const filmCationDensity=1/volPerCation;
-    const filmScale=filmCationDensity/MGO_CATION_DENSITY;
+    // thickness is scaled by n_film/n_MgO, the single-crystal substrate is unchanged. Mg in the film
+    // uses the MgO value (vRel = 1), so the solver's local density factor equals filmScale in the film.
+    const filmScale=1/elements.reduce((v,e)=>v+(e.cLeft/filmTotal)*e.vRel, mgFilm/filmTotal);
+    const filmCationDensity=filmScale*MGO_CATION_DENSITY;
     const filmEq=sourceLength*filmScale, totalEq=filmEq+(totalLength-sourceLength);
     const interfaceNode=Math.round(filmEq/totalEq*(N-1));
     if(interfaceNode<1 || interfaceNode>=N-1) return fail('Increase grid resolution or adjust the source length to resolve both regions.');
-    return {temp,timeHours,totalLength:totalEq,sourceLength:filmEq,filmThickness:sourceLength,totalThickness:totalLength,filmScale,filmCationDensity,N,targetD0,mgFilm,elements,matrixQVector:buildQVector('Mg'),matrixOmegaVector:buildOmegaVector('Mg'),qSnapshot:{...qMatrixData},omegaSnapshot:{...omegaMatrixData}};
+    return {temp,timeHours,totalLength:totalEq,sourceLength:filmEq,filmThickness:sourceLength,totalThickness:totalLength,filmScale,filmCationDensity,N,targetD0,closure,mgFilm,elements,matrixQVector:buildQVector('Mg'),matrixOmegaVector:buildOmegaVector('Mg'),qSnapshot:{...qMatrixData},omegaSnapshot:{...omegaMatrixData}};
 }
 
 function buildQVector(species) {
@@ -1702,19 +1774,6 @@ function attachMatrixListeners(){
       debouncedUpdate();
     }
 
-    // keep syncSymmetry for any inline handlers (backwards compatibility)
-    function syncSymmetry(input) {
-      const r = input.dataset.row, c = input.dataset.col;
-      const mirror = document.querySelector(`.omega-mirror[data-row="${c}"][data-col="${r}"]`);
-      if (mirror) mirror.value = input.value;
-      // update maps
-      const v = parseFloat(input.value);
-      if (!isNaN(v)) {
-        omegaMatrixData[keyFor(r,c)] = v;
-        omegaMatrixData[keyFor(c,r)] = v;
-      }
-    }
-
     // -------------------------
     // Preserve-aware addElement / updateElementParams
     // -------------------------
@@ -1803,19 +1862,11 @@ function attachMatrixListeners(){
     function setOxideFields(card, key) {
         const data = CATION_DB[key];
         card.querySelector('.el-rho').value = data.oxRho ?? '';
-        // Mg is the host species: its D0 comes from the Conditions panel, so the field is hidden.
+        // Mg is the host species: its D0 comes from panel 3 and it always uses the MgO density,
+        // so both fields are hidden.
         card.querySelector('.el-d0').closest('.input-group').hidden = key === 'Mg';
+        card.querySelector('.el-rho').closest('.input-group').hidden = key === 'Mg';
         card.querySelector('.el-oxide').textContent = data.oxide ? '(' + data.oxide + ')' : '';
-    }
-
-    function updateElementParams(select) {
-        const data = CATION_DB[select.value];
-        select.closest('.element-card').querySelector('.el-d0').value = data.d0;
-        setOxideFields(select.closest('.element-card'), select.value);
-        // species list changed semantics — preserve previous edits if possible and refresh modal if open
-        rebuildMatricesPreserve();
-        if (document.getElementById('interaction-modal').style.display === 'flex') buildMatrixTables();
-        debouncedUpdate();
     }
 
     function downloadData() {
@@ -1841,6 +1892,8 @@ function attachMatrixListeners(){
         csv += `Accepted steps,${lastResults.solverStats.steps}\n`;
         csv += `Retried steps,${lastResults.solverStats.rejectedSteps}\n`;
     }
+    csv += `Flux coupling,${lastInputs.closure==='darken'?'Darken (common lattice velocity)':'Nernst-Planck (fixed lattice sites)'}\n`;
+    csv += `Film cation density / MgO cation density,${lastInputs.filmScale}\n`;
     csv += `Matrix Base D0 (m^2/s),${lastInputs.targetD0}\n`;
 
     csv += "Concentration basis,Cation site percent\n";
@@ -1848,10 +1901,11 @@ function attachMatrixListeners(){
     if (lastResults.initialOnly) csv += "Flux status,Not evaluated for zero-time preview; flux columns left blank\n";
     // --- 2. DOPANT DEFINITIONS ---
     csv += "\n--- DOPANT SETTINGS ---\n";
-    csv += "Species,D0 (m^2/s),Film cation %,Initial slab cation %\n";
+    csv += "Species,Valence,D0 (m^2/s),Film cation %,Initial slab cation %,Oxide,Oxide density (g/cm3),Volume per cation / MgO\n";
     lastInputs.elements.forEach(el => {
-        csv += `${el.name},${el.d0},${el.cLeft},${el.cRight}\n`;
+        csv += `${el.name},${el.valence},${el.d0},${el.cLeft},${el.cRight},${el.oxide},${el.rho},${el.vRel}\n`;
     });
+    if (lastInputs.mgFilm > 0) csv += `Mg,2,${lastInputs.targetD0},${lastInputs.mgFilm},100,MgO,3.58,1\n`;
 
     // --- 3. INTERACTION MATRICES ---
     // We iterate over the global maps to print the exact pairs used
@@ -1869,7 +1923,8 @@ function attachMatrixListeners(){
     });
 
     csv += "\nThermodynamic model,Full pairwise regular solution including Mg-dopant interactions; single-phase stability required\n";
-    csv += "Vacancy model,Electroneutrality + Schottky equilibrium; background 1e-4; H_Schottky 6.7 eV; V_factor applied to Mg and all dopants\n";
+    csv += "Vacancy model,Electroneutrality + Schottky equilibrium; background 1e-4 per cation; H_Schottky 6.7 eV; association f_assoc 0.5 and V_sat 0.02; net acceptor excess hole-compensated (no vacancy suppression); free-vacancy site fraction v_free/(1+V); V_factor applied to Mg and all dopants\n";
+    csv += "Density correction,All diffusivities multiplied by (local cation density / MgO cation density)^2 on the MgO-equivalent depth axis\n";
     csv += "Default Q matrix,Q[i][j] = Q_i (no environment dependence) unless edited\n";
 
     // --- 4a. NODE CONCENTRATIONS ---
